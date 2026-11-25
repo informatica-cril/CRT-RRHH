@@ -8,12 +8,14 @@ class WorkLogSegment extends Model
 {
     protected $table = 'work_log_segments';
 
+    protected $attributes = ['no_computa' => false];
+
     protected $fillable = [
         'work_log_id', 'segment_number', 'kind', 'ref', 'start_time', 'end_time',
         'start_lat', 'start_lng', 'end_lat', 'end_lng',
         'in_zone', 'in_schedule', 'home_verification', 'home_distance_m', 'home_radius_m',
         'audiencia_requested_at', 'audiencia_deadline', 'allegation', 'allegation_at', 'duration_minutes',
-        'status', 'rejection_reason', 'authorization_code_id',
+        'status', 'rejection_reason', 'authorization_code_id', 'no_computa',
         'modified_by', 'modified_at',
     ];
 
@@ -22,6 +24,7 @@ class WorkLogSegment extends Model
         'end_time' => 'datetime',
         'in_zone' => 'boolean',
         'in_schedule' => 'boolean',
+        'no_computa' => 'boolean',
         'modified_at' => 'datetime',
         'audiencia_requested_at' => 'datetime',
         'audiencia_deadline' => 'date',

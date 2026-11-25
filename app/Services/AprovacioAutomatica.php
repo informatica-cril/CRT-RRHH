@@ -87,6 +87,7 @@ final class AprovacioAutomatica
             if ($t->kind !== null) return 'jornada amb fites de domi';
             if (! $t->in_zone) return 'tram fora de zona';
             if ($t->status === 'rejected') return 'tram rebutjat';
+            if ($t->no_computa) continue;   // temps de més denegat: ja està decidit
             if ($t->home_verification === 'fora_radi') return 'tram fora de radi';
             if ($t->status === 'pending' && ($t->in_schedule || $t->duration_minutes > $marge)) return "temps fora d'horari";
         }

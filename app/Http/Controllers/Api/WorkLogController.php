@@ -284,6 +284,7 @@ class WorkLogController extends Controller
 
         // If clocking out, override end_time and recalculate hours server-side
         // (client clock may lag behind NTP, causing totalHours to be 0 or negative)
+        $tancantAra = ! $workLog->getRawOriginal('end_time');
         if (array_key_exists('end_time', $data) && $data['end_time'] !== null) {
             $endNow = $this->workLogs->getAccurateTime();
             // En tancar, la jornada deixa d'estar «en curs» encara que qui tanca no enviï
@@ -301,6 +302,20 @@ class WorkLogController extends Controller
                 $hoursOutOfArea = round(floatval($data['hours_out_of_area'] ?? $workLog->hours_out_of_area ?? 0), 4);
                 $data['total_hours_worked'] = $serverHours;
                 $data['hours_worked']       = round(max(0, $serverHours - $hoursOutOfArea), 4);
+
+                // Les hores de més també les calcula el servidor: l'app les treia del rellotge del
+                // dispositiu i de la plantilla setmanal, sense mirar els dies canviats al quadrant.
+                // Només en tancar i si l'app les envia (el pont de domi no n'envia).
+                if ($tancantAra && array_key_exists('extra_hours_unauthorized', $data)) {
+                    $extra = $this->workLogs->horesDeMes(
+                        $workLog->user, $startLocal, $endNow,
+                        $serverHours - $hoursOutOfArea - floatval($data['extra_hours_authorized'] ?? 0),
+                    );
+                    $data['extra_hours_unauthorized'] = $extra;
+                    if (in_array($data['hour_status'] ?? null, ['ok', 'extra'], true)) {
+                        $data['hour_status'] = $extra > 0 ? 'extra' : 'ok';
+                    }
+                }
 
                 // Calcular horas complementarias en minutos
                 $data['complementary_minutes'] = intval(round(max(0, $serverHours - 8) * 60));

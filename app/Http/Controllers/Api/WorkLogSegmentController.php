@@ -195,6 +195,7 @@ class WorkLogSegmentController extends Controller
         $oldStatus = $segment->status;
         $segment->update([
             'status' => 'rejected',
+            'no_computa' => false,
             'rejection_reason' => $request->rejection_reason,
             'modified_by' => $request->user()->id,
             'modified_at' => now(),
@@ -291,6 +292,7 @@ class WorkLogSegmentController extends Controller
         $oldStatus = $segment->status;
         $segment->update([
             'status' => 'approved',
+            'no_computa' => false,
             'modified_by' => $request->user()->id,
             'modified_at' => now(),
         ]);

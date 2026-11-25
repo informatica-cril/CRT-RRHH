@@ -148,7 +148,7 @@
                 <span class="seg-rang">{{ rangTram(seg) }}</span>
               </div>
               <span class="seg-durada">{{ formatHM((Number(seg.duration_minutes) || 0) / 60) }}</span>
-              <span class="segment-status" :class="'status-' + seg.status">{{ etiqueta('tram', seg.status) }}</span>
+              <span class="segment-status" :class="'status-' + (seg.no_computa ? 'rejected' : seg.status)">{{ seg.no_computa ? 'No compta' : etiqueta('tram', seg.status) }}</span>
             </div>
             <div class="seg-xips">
               <span v-if="!seg.in_zone && zonaSegDesconeguda(seg)" class="seg-xip xip-neutre" title="S'ha fitxat sense GPS: no es pot saber si era a la zona">📍 Sense ubicació</span>
@@ -174,6 +174,9 @@
                 <span v-else class="text-muted" title="Aquí comença una part nova">Sense GPS</span>
               </div>
             </div>
+            <div v-if="seg.no_computa" class="text-small text-muted" style="margin-top:6px;">
+              RRHH ha denegat aquest temps de més: no compta.<template v-if="canManage"> Si és un error, es pot aprovar aquí.</template>
+            </div>
             <div v-if="seg.rejection_reason" class="rejection">
               <strong>Per què es va rebutjar:</strong> {{ seg.rejection_reason }}
             </div>
@@ -190,7 +193,7 @@
               <div v-else class="text-small text-muted" style="margin-top:4px;">Encara no ha donat cap explicació.</div>
             </div>
             <!-- Al·legació del TITULAR (treballador) sobre tram pendent -->
-            <div v-if="esTitular && seg.status === 'pending'" class="allegation-form">
+            <div v-if="esTitular && seg.status === 'pending' && !seg.no_computa" class="allegation-form">
               <FrasesRapides clau="allegacio_tram" v-model="allegationText[seg.id]" />
               <textarea v-model="allegationText[seg.id]" rows="4" class="form-input allegation-text"
                 placeholder="La teva explicació (p. ex. error del GPS a l'interior, canvi de domicili del pacient...)"></textarea>
@@ -204,9 +207,9 @@
             <!-- Acciones para coordinator/admin -->
             <div v-if="canManage && seg.status === 'pending'" class="segment-actions">
               <button @click="approveSegment(seg)" class="btn-approve">✓ Aprovar aquesta part</button>
-              <span class="seg-o">o bé, rebutjar-la:</span>
+              <span v-if="!seg.no_computa" class="seg-o">o bé, rebutjar-la:</span>
             </div>
-            <div v-if="canManage && seg.status === 'pending'" class="reject-form">
+            <div v-if="canManage && seg.status === 'pending' && !seg.no_computa" class="reject-form">
               <select v-model="rejectFault[seg.id]" class="form-input">
                 <option value="">— Quin tipus de falta és? (segons el conveni) —</option>
                 <optgroup v-for="g in faultsByGrau" :key="g.grau" :label="g.label">
@@ -361,7 +364,7 @@ function posicio(seg, quina) {
 }
 
 const pendingCount = computed(() =>
-  segments.value.filter(s => s.status === 'pending').length
+  segments.value.filter(s => s.status === 'pending' && !s.no_computa).length
 )
 
 // Minuts amb signe (+2 min, -3 min) per al moviment del saldo de minuts d'aquest dia.

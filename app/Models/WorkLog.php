@@ -173,7 +173,7 @@ class WorkLog extends Model
      */
     public function aprovaTramsPendents(?int $autorId): int
     {
-        $n = $this->segments()->where('status', 'pending')
+        $n = $this->segments()->where('status', 'pending')->where('no_computa', false)
             ->update(['status' => 'approved', 'modified_by' => $autorId, 'modified_at' => now()]);
         if ($n > 0) $this->recalcularEfectivo();
 
