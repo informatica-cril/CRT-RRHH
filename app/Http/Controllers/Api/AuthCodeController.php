@@ -657,6 +657,8 @@ class AuthCodeController extends Controller
             $workLog->forceFill([
                 'extra_hours_unauthorized' => 0,
                 'hour_status' => $workLog->hour_status === 'extra' ? 'ok' : $workLog->hour_status,
+                // La persona el llegeix al seu fitxatge.
+                'motiu_denegacio' => $motiu,
             ])->saveQuietly();
             // El saldo de minuts recorda el valor d'«abans»: sense això, un recàlcul tornaria a posar les hores.
             \App\Models\SaldoMinutsApunt::where('work_log_id', $workLog->id)

@@ -81,6 +81,14 @@ const routes = [
     beforeEnter: () => (useAuthStore().canManageStaff ? true : { name: 'dashboard' })
   },
   {
+    /* Previst, real i computable. Només RRHH i admin, com l'API. */
+    path: '/conteig-jornada',
+    name: 'conteig-jornada',
+    component: () => import('../views/ConteigJornadaView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+    beforeEnter: () => (useAuthStore().canManageStaff ? true : { name: 'dashboard' })
+  },
+  {
     /* Neteja de plantilles d'horari (RRHH, 19-10-2026). Només RRHH i admin, com l'API. */
     path: '/plantilles-horari',
     name: 'plantilles-horari',

@@ -78,6 +78,9 @@
       </div>
     </div>
 
+    <!-- Justificació del temps fora d'horari: en fitxar la sortida o en tornar a la pantalla de fitxar -->
+    <JustificacioTempsExtra v-if="isAuthenticated && !isLoginRoute && !canviObligatori && !needsGeoConsent && !needsOnboarding && !urgentDoc" />
+
     <!-- ═══ ONBOARDING WIZARD (blocks everything, after geo consent) ═══ -->
     <OnboardingWizard v-if="!needsGeoConsent && needsOnboarding && isAuthenticated && isWorker && !canviObligatori" @completed="onboardingDone" />
 
@@ -132,6 +135,7 @@
 import AvisosApp from './components/AvisosApp.vue'
 import NotificacionsApp from './components/NotificacionsApp.vue'
 import DialegApp from './components/DialegApp.vue'
+import JustificacioTempsExtra from './components/JustificacioTempsExtra.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
 import { useSettingsStore } from './stores/settings'

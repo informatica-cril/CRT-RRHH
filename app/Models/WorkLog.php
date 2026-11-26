@@ -41,6 +41,7 @@ class WorkLog extends Model
         'out_of_schedule',
         'coords_purged_at',
         'auto_approved_at',
+        'motiu_denegacio',
     ];
 
     protected $casts = [
@@ -101,6 +102,11 @@ class WorkLog extends Model
     public function segments()
     {
         return $this->hasMany(WorkLogSegment::class, 'work_log_id');
+    }
+
+    public function justificacioExtra()
+    {
+        return $this->hasOne(TempsExtraJustificacio::class);
     }
 
     public function modifications()

@@ -38,7 +38,10 @@ class WorkLogController extends Controller
                 // Temps fet fora de l'horari que encara no s'ha resolt (no compta a l'efectiu):
                 // la llista el mostra perquè no quedi amagat.
                 ->withSum(['segments as minuts_fora_horari_pendents' => fn ($q) => $q
-                    ->where('in_schedule', false)->where('status', 'pending')], 'duration_minutes')
+                    ->where('in_schedule', false)->where('status', 'pending')->where('no_computa', false)], 'duration_minutes')
+                // Temps de més denegat i la justificació que n'ha donat la persona (camps nous: l'app mòbil els ignora).
+                ->withSum(['segments as minuts_denegats' => fn ($q) => $q->where('no_computa', true)], 'duration_minutes')
+                ->with('justificacioExtra')
                 // Trossos fora de zona encara per revisar (la llista els marca en vermell) i el temps dins d'horari
                 // que per això encara no compta: així «0min» no sembla que no hagi treballat.
                 ->withCount(['segments as trams_fora_zona_pendents' => fn ($q) => $q
@@ -236,6 +239,8 @@ class WorkLogController extends Controller
         // Limitar a los últimos 200 registros del usuario para evitar respuestas enormes.
         return response()->json(
             WorkLog::where('user_id', $userId)
+                ->withSum(['segments as minuts_denegats' => fn ($q) => $q->where('no_computa', true)], 'duration_minutes')
+                ->with('justificacioExtra')
                 ->orderBy('date', 'desc')
                 ->limit(200)
                 ->get()
@@ -351,6 +356,15 @@ class WorkLogController extends Controller
         // Segmentación automática al cerrar fichaje
         if (array_key_exists('end_time', $data) && $data['end_time'] !== null && !$workLog->segmented) {
             $this->workLogs->segmentWorkLog($workLog, $request->user());
+            // Quan la persona fitxa la sortida amb temps fora d'horari, se li demana que el justifiqui.
+            // La sortida ja és desada: això no pot impedir mai fitxar.
+            if ($tancantAra && (int) $request->user()?->id === (int) $workLog->user_id) {
+                try {
+                    \App\Services\TempsExtra::demana($workLog->fresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
             // Les hores de més autoritzades per a aquell dia s'apliquen soles (sense codi a escriure).
             \App\Services\AutoritzacioHores::aplica($workLog->fresh());
             // Un fitxatge que ho té tot bé (horari, zona, sense extres ni incidències) s'aprova sol.
@@ -376,6 +390,7 @@ class WorkLogController extends Controller
         $workLog->load([
             'user:id,name,work_type,job_profile',
             'segments' => fn($q) => $q->orderBy('segment_number'),
+            'justificacioExtra',
             'modifications.user:id,name,role',
             'alerts' => fn($q) => $q->whereNull('dismissed_at'),
         ]);

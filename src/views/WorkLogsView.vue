@@ -208,6 +208,20 @@
                   ⏳ {{ formatHM(Number(log.minuts_dins_horari_pendents) / 60) }} dins d'horari pendents de revisar
                 </div>
                 <div v-if="Number(log.extra_hours_authorized || 0) > 0" class="wl-nota">inclou +{{ formatHM(log.extra_hours_authorized) }} d'extra aprovades</div>
+                <!-- Què passa amb el temps de més: el que encara no compta, el denegat (amb el motiu) i la justificació. -->
+                <div v-if="!authStore.isStaff && log.end_time && log.status !== 'rejected' && Number(log.extra_hours_unauthorized || 0) > 0" class="wl-nota">
+                  ⏳ {{ formatHM(log.extra_hours_unauthorized) }} de més pendents: encara no compten
+                </div>
+                <div v-if="Number(log.minuts_denegats || 0) > 0" class="wl-nota wl-denegat">
+                  ✖ {{ formatHM(Number(log.minuts_denegats) / 60) }} denegats: no compten.<template v-if="log.motiu_denegacio"> Motiu: «{{ log.motiu_denegacio }}»</template>
+                </div>
+                <div v-if="log.justificacio_extra" class="wl-nota wl-justificacio">
+                  <template v-if="!log.justificacio_extra.automatica">💬 {{ MOTIUS_TEMPS_EXTRA[log.justificacio_extra.motiu] }}: «{{ log.justificacio_extra.explicacio }}»
+                    <span v-if="log.justificacio_extra.horari_no_coincideix" class="wl-no-quadra">Diu que havia d'acabar a les {{ log.justificacio_extra.hora_fi_declarada }} (l'aplicació: {{ log.justificacio_extra.hora_fi_prevista }})</span>
+                    <span v-if="log.justificacio_extra.hora_fi_real" class="wl-no-quadra">Diu que va deixar de treballar a les {{ log.justificacio_extra.hora_fi_real }}</span>
+                  </template>
+                  <template v-else>💬 Excés de jornada: {{ formatHM(log.justificacio_extra.minuts / 60) }} (missatge automàtic, sense explicació)</template>
+                </div>
                 <div v-if="log.saldo_minuts" class="wl-nota" title="Moviment del saldo de minuts d'aquest dia">
                   ⏱ saldo {{ fmtMin(log.saldo_minuts.delta_aplicat) }} → {{ fmtMin(log.saldo_minuts.saldo_despres) }}
                   <span v-if="log.saldo_minuts.excedent"> ({{ Math.abs(log.saldo_minuts.excedent) }} min fora del tope)</span>
@@ -480,6 +494,7 @@
 <script setup>
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
+import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -702,11 +717,11 @@ async function aprovaAmbExtra(log, extra) {
 async function denegaHoresDeMes(log) {
   const nom = getUserName(log.user_id)
   const motiu = await demana(`Denegar ${formatHM(log.extra_hours_unauthorized)} de més de ${nom} el ${formatDate(log.date)}?
-Motiu (opcional).`, { obligatori: false })
+Aquest temps no comptarà. Escriu el motiu (obligatori, mínim 10 caràcters): la persona el podrà llegir.`, { obligatori: true, minim: 10 })
   if (motiu === null) return
   acceptant.value = log.id
   try {
-    await api.post(`/v1/work-logs/${log.id}/denega-hores-de-mes`, { motiu: motiu.trim() || null })
+    await api.post(`/v1/work-logs/${log.id}/denega-hores-de-mes`, { motiu: motiu.trim() })
     avisa('✖ Hores de més denegades.')
     await workLogStore.loadLogs()
   } catch (e) {
@@ -1306,4 +1321,7 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .fz-dist {
   font-size: .74rem; font-weight: 700; color: #B3352F; white-space: nowrap;
 }
+.wl-denegat { color: var(--color-danger); font-weight: 600; white-space: normal; max-width: 320px; }
+.wl-justificacio { white-space: normal; max-width: 320px; }
+.wl-no-quadra { display: block; color: #92400E; font-weight: 600; }
 </style>

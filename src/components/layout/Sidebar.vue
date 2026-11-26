@@ -86,6 +86,12 @@
         </router-link>
       </li>
       <li v-if="authStore.canManageStaff">
+        <router-link to="/conteig-jornada" :class="{ active: $route.name === 'conteig-jornada' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5M12 16V8M17 16v-8"/></svg>
+          <span>Previst i real</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.canManageStaff">
         <router-link to="/quadrant" :class="{ active: $route.name === 'quadrant' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h2M14 14h2M8 18h2M14 18h2"/></svg>
           <span>Quadrant</span>

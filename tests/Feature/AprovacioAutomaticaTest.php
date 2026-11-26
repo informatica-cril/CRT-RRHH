@@ -70,7 +70,8 @@ class AprovacioAutomaticaTest extends TestCase
 
     public function test_dins_del_marge_de_10_minuts_s_aprova_i_tambe_el_tram_de_mes(): void
     {
-        $log = $this->jornada($this->treballadora(), '08:12', '16:08');
+        // 7 + 8 = 15 min: sumats no passen dels 15 que obliguen a justificar.
+        $log = $this->jornada($this->treballadora(), '08:13', '16:08');
 
         $this->assertSame('approved', $log->status);
         $this->assertSame(0, $log->segments()->where('status', 'pending')->count());

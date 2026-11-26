@@ -98,6 +98,9 @@ final class AprovacioAutomatica
         $aprop = fn (Carbon $t, array $hores) => collect($hores)->contains(fn ($h) => abs($t->diffInMinutes($h, false)) <= $marge);
         if (! $aprop($inici, array_column($finestres, 0))) return "l'entrada no quadra amb l'horari";
         if (! $aprop($fi, array_column($finestres, 1))) return "la sortida no quadra amb l'horari";
+        // Si s'ha demanat justificar temps fora d'horari, el revisa RRHH, encara que cada punta sigui dins del marge.
+        // Va al final: si hi ha un motiu més concret, és el que es mostra.
+        if ($log->justificacioExtra()->exists()) return 'temps de més per revisar';
 
         return null;
     }

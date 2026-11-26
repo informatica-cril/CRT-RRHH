@@ -643,6 +643,14 @@ Route::prefix('v1')->group(function () {
         Route::get('aprovacio-automatica', [\App\Http\Controllers\Api\AprovacioAutomaticaController::class, 'show'])->middleware('role:admin,coordinator,hr');
         Route::put('aprovacio-automatica', [\App\Http\Controllers\Api\AprovacioAutomaticaController::class, 'update'])->middleware('role:admin,hr');
         // Saldo de minuts de la persona (només el propi) i què passaria si fitxa ara (per avisar abans de fitxar).
+        // Temps fora d'horari: la persona el justifica i veu el que li han denegat (només el propi).
+        Route::get('temps-extra/pendents', [\App\Http\Controllers\Api\TempsExtraController::class, 'pendents']);
+        Route::get('temps-extra/denegats', [\App\Http\Controllers\Api\TempsExtraController::class, 'denegats']);
+        Route::post('temps-extra/{justificacio}', [\App\Http\Controllers\Api\TempsExtraController::class, 'envia'])->middleware('throttle:30,1');
+        // Previst / real / computable: només RRHH i admin.
+        Route::post('temps-extra/{justificacio}/tanca', [\App\Http\Controllers\Api\TempsExtraController::class, 'tanca'])->middleware('throttle:30,1');
+        Route::get('conteig-jornada', [\App\Http\Controllers\Api\ConteigJornadaController::class, 'index'])->middleware('role:admin,hr');
+        Route::get('conteig-jornada/export', [\App\Http\Controllers\Api\ConteigJornadaController::class, 'export'])->middleware('role:admin,hr');
         Route::get('saldo-minuts', [\App\Http\Controllers\Api\SaldoMinutsController::class, 'index']);
         Route::get('saldo-minuts/previsio', [\App\Http\Controllers\Api\SaldoMinutsController::class, 'previsio']);
         // Saldo de minuts, gestió: configuració, saldos per persona i la decisió de RRHH/admin sobre el saldo.

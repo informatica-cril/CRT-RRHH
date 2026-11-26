@@ -33,6 +33,20 @@
           </span>
         </div>
 
+        <div v-if="minutsDenegats > 0" class="jt-caixa jt-denegat">
+          <strong>✖ {{ formatHM(minutsDenegats / 60) }} denegats: no compten.</strong>
+          <span v-if="workLog.motiu_denegacio"> Motiu: «{{ workLog.motiu_denegacio }}»</span>
+        </div>
+        <div v-if="workLog.justificacio_extra" class="jt-caixa">
+          <strong>💬 Justificació de {{ formatHM(workLog.justificacio_extra.minuts / 60) }} fora d'horari</strong>
+          <template v-if="!workLog.justificacio_extra.automatica">
+            <div>{{ MOTIUS_TEMPS_EXTRA[workLog.justificacio_extra.motiu] }}: «{{ workLog.justificacio_extra.explicacio }}»</div>
+            <div v-if="workLog.justificacio_extra.horari_no_coincideix">⚠ Diu que havia d'acabar a les {{ workLog.justificacio_extra.hora_fi_declarada }}; l'horari de l'aplicació acabava a les {{ workLog.justificacio_extra.hora_fi_prevista }}.</div>
+            <div v-if="workLog.justificacio_extra.hora_fi_real">⚠ Diu que va deixar de treballar a les {{ workLog.justificacio_extra.hora_fi_real }}. L'hora fitxada no s'ha canviat.</div>
+          </template>
+          <div v-else class="text-muted">Excés de jornada (missatge automàtic: la persona no ho ha explicat).</div>
+        </div>
+
         <!-- Hores de més sense autoritzar (p. ex. ha cobert un torn): RRHH i admin les accepten aquí. -->
         <div v-if="workLog.end_time && (Number(workLog.extra_hours_unauthorized || 0) > 0 || Number(workLog.extra_hours_authorized || 0) > 0)" class="hores-mes">
           <div>
@@ -236,6 +250,7 @@
 </template>
 
 <script setup>
+import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import FrasesRapides from '../components/FrasesRapides.vue'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, reactive, onMounted, computed } from 'vue'
@@ -266,6 +281,9 @@ const ROLS_MOD = { worker: 'Empleat', hr: 'RRHH', admin: 'Administració', coord
 const rolMod = m => ROLS_MOD[m.user?.role] || ''
 
 const canManage = computed(() => ['admin', 'hr', 'coordinator'].includes(authStore.user?.role))
+// Surt dels trams: si RRHH torna a aprovar el que havia denegat, l'avís desapareix sol.
+const minutsDenegats = computed(() => (workLog.value?.segments || [])
+  .filter(s => s.no_computa).reduce((t, s) => t + (Number(s.duration_minutes) || 0), 0))
 
 // Catàleg de faltes del conveni (art. 64) agrupat per gravetat, per qualificar el rebuig.
 const GRAU_ORDRE = { lleu: 1, menys_greu: 2, greu: 3, molt_greu: 4 }
@@ -626,4 +644,6 @@ async function sendAllegation(seg) {
 @media (max-width: 640px) { .hist-data { margin-left: 0; width: 100%; } }
 .empty { color: #999; padding: 12px; }
 .loading, .error { text-align: center; padding: 40px; color: #999; }
+.jt-caixa { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--color-bg); border-left: 3px solid var(--color-primary); font-size: .92rem; }
+.jt-denegat { border-left-color: var(--color-danger); }
 </style>
