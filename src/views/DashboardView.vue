@@ -381,6 +381,7 @@
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { carregaHoraris, horariDelDia } from '../utils/horariVigent'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWorkLogStore } from '../stores/workLog'
@@ -584,6 +585,7 @@ const chartOptions = {
 
 // ── Anàlisi per treballador (progressió mensual + desviació diària) ──────
 const workSchedules = ref([])
+const horarisAnteriors = ref([])
 const authCodes = ref([])
 const holidaySet = ref(new Set()) // dates 'YYYY-MM-DD' del calendari laboral (festius)
 const selectedWorkerId = ref(null)
@@ -647,7 +649,7 @@ const monthlyAnalysis = computed(() => {
   if (sched) {
     workedDates.forEach(dateStr => {
       if (holidaySet.value.has(dateStr)) return // festiu del calendari laboral → no compta com a bàsic
-      basic += scheduleDayHours(sched, new Date(dateStr + 'T00:00:00').getDay())
+      basic += scheduleDayHours(horariDelDia(sched, horarisAnteriors.value, selectedWorkerId.value, dateStr), new Date(dateStr + 'T00:00:00').getDay())
     })
   }
 
@@ -711,7 +713,7 @@ const dailyAnalysis = computed(() => {
     const dateStr = `${ym}-${String(d).padStart(2, '0')}`
     const isHoliday = holidaySet.value.has(dateStr)
     // Previst segons calendari laboral: 0 en festius
-    const scheduled = (sched && !isHoliday) ? scheduleDayHours(sched, new Date(y, m - 1, d).getDay()) : 0
+    const scheduled = (sched && !isHoliday) ? scheduleDayHours(horariDelDia(sched, horarisAnteriors.value, selectedWorkerId.value, dateStr), new Date(y, m - 1, d).getDay()) : 0
     const worked = logs
       .filter(l => l.date.substring(0, 10) === dateStr)
       .reduce((s, l) => s + Number((l.effective_hours ?? l.total_hours_worked) || 0), 0)
@@ -753,6 +755,7 @@ async function fetchWorkerAnalysisData() {
   try {
     const bulk = await db.getUsersBulk().catch(() => ({ work_schedules: [] }))
     workSchedules.value = bulk.work_schedules || []
+    carregaHoraris().then(h => { horarisAnteriors.value = h })
     authCodes.value = await db.getAuthCodes().catch(() => [])
     const holidays = await db.getHolidays().catch(() => [])
     holidaySet.value = new Set((holidays || []).map(h => String(h.date).substring(0, 10)))

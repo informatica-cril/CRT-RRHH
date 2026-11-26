@@ -276,6 +276,7 @@
             <select class="form-select" v-model="form.work_schedule_id" :disabled="isSaving">
               <option v-for="s in schedules" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
+            <DataCanviHorari v-if="canviaHorariFitxa" v-model:canvi="canviHorari" :user-id="editingUser.id" />
           </div>
           <!-- Rol: només el veu i el canvia Superior. Per defecte, Treballador (el lloc no dona permisos). -->
           <div v-if="authStore.isAdmin && form.job_profile" class="form-group rol-fila">
@@ -674,6 +675,7 @@
               <span class="text-small"><strong>{{ rotatiu.actiu ? 'Mitjana setmanal:' : 'Total setmanal:' }}</strong> {{ formatHM(totalWeeklyHours) }}</span>
               <span class="text-small text-muted">Anual estimat: {{ (totalWeeklyHours / 37.5 * 1726).toFixed(0) }}h</span>
             </div>
+            <DataCanviHorari v-if="scheduleUser?.work_schedule_id" v-model:canvi="canviHorari" :user-id="scheduleUser.id" />
             <div class="modal-footer">
               <button class="btn btn-outline" @click="showScheduleModal = false">{{ t('cancel') }}</button>
               <button class="btn btn-primary" @click="saveSchedule" :disabled="desantHorari">
@@ -1083,6 +1085,8 @@ import { confirma, demana } from '../utils/dialegs'
 import { avisa } from '../utils/avisos'
 import { nomHorari } from '../utils/nomHorari'
 import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import DataCanviHorari from '../components/DataCanviHorari.vue'
+import { canviNou, campsCanvi } from '../utils/canviHorari'
 import { useRoute } from 'vue-router'
 import { useEstatUrl } from '../composables/useEstatUrl'
 import { db } from '../services/db'
@@ -1875,7 +1879,7 @@ async function saveUser() {
   isSaving.value = true
   try {
     if (editingUser.value) {
-      await db.updateUser({ ...editingUser.value, ...form })
+      await db.updateUser({ ...editingUser.value, ...form, ...(canviaHorariFitxa.value ? campsCanvi(canviHorari.value) : {}) })
       auditLog(authStore.userId, 'UPDATE_USER', 'user', editingUser.value.id, `Actualitzat: ${form.name}`)
     } else {
       const pw = db.generateRandomPasswordSync()
@@ -1896,7 +1900,13 @@ async function saveUser() {
   }
 }
 
+// Des de quin dia val l'horari que es desa (a la finestra d'horari o a la fitxa).
+const canviHorari = ref(canviNou())
+const canviaHorariFitxa = computed(() => !!editingUser.value?.work_schedule_id && form.work_schedule_id !== editingUser.value.work_schedule_id)
+watch(() => [showEditModal.value, editingUser.value?.id], () => { canviHorari.value = canviNou() })
+
 async function openScheduleModal(user) {
+  canviHorari.value = canviNou()
   scheduleUser.value = user
   isNewSchedule.value = false
   newScheduleName.value = ''
@@ -2032,13 +2042,13 @@ async function saveSchedule() {
         else auditLog(authStore.userId, 'CREATE_SCHEDULE', 'work_schedule', created.id, `Plantilla pròpia "${created.name}" (la compartida no es toca)`)
       } else if (canviat) {
         const sched = { ...originalSched, days: diesPerDesar(), rotacio, total_hours_weekly: parseFloat(totalWeeklyHours.value) }
-        const rSched = await db.updateWorkSchedule(sched)
+        const rSched = await db.updateWorkSchedule({ ...sched, ...campsCanvi(canviHorari.value) })
         recalculats += rSched?.trams_recalculats || 0
         auditLog(authStore.userId, 'UPDATE_SCHEDULE', 'work_schedule', scheduleForm.id, `Horari actualitzat per ${scheduleUser.value.name}`)
       }
     }
     // Només l'horari: amb l'usuari sencer de la llista es reenviava la data d'alta en UTC i perdia un dia.
-    const rUser = await db.updateUser({ id: scheduleUser.value.id, work_schedule_id: scheduleId })
+    const rUser = await db.updateUser({ id: scheduleUser.value.id, work_schedule_id: scheduleId, ...campsCanvi(canviHorari.value) })
     recalculats += rUser?.trams_recalculats || 0
     await fetchData()
     form.work_schedule_id = scheduleId   // la fitxa oberta no ha de tornar a desar l'horari antic

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\HorariHistoric;
 use App\Models\QuadrantDia;
 use App\Models\User;
 use App\Models\WorkSchedule;
@@ -9,7 +10,7 @@ use Carbon\Carbon;
 
 /**
  * L'horari d'una persona un dia concret: el del quadrant si aquell dia hi és (RRHH l'ha canviat),
- * i si no, el de la plantilla setmanal de la fitxa, com sempre. És l'única porta per saber «quin
+ * i si no, el de la plantilla setmanal que valia aquell dia (la de la fitxa, o la d'abans d'un canvi). És l'única porta per saber «quin
  * horari tocava»: fitxatges (trams), aprovació automàtica, avís de marge, pausa i recordatoris.
  *
  * Els trams són [['start' => 'HH:MM', 'end' => 'HH:MM'], ...], ordenats; un dia lliure és [].
@@ -17,12 +18,16 @@ use Carbon\Carbon;
  */
 final class HorariDia
 {
+    /** Versions anteriors ja llegides: user => ['t' => quan, 'files' => [...]]. */
+    private static array $versions = [];
+
     /** Dies del quadrant ja llegits: "user|AAAA-MM" => ['t' => quan, 'dies' => [dia => fila]]. */
     private static array $memo = [];
 
     public static function oblida(): void
     {
         self::$memo = [];
+        self::$versions = [];
     }
 
     public static function trams(?User $user, string $dia): array
@@ -34,7 +39,40 @@ final class HorariDia
             return $q['lliure'] ? [] : self::neteja($q['trams']);
         }
 
-        return self::dePlantilla($user->workSchedule, $dia);
+        return self::dePlantilla(self::plantillaVigent($user, $dia), $dia);
+    }
+
+    /**
+     * La plantilla que valia aquell dia: la d'abans si després se li ha canviat l'horari
+     * (App\Services\CanviHorari), i si no, la de la fitxa.
+     */
+    public static function plantillaVigent(?User $user, string $dia): ?WorkSchedule
+    {
+        if (! $user) return null;
+        $versio = self::versio($user->id, $dia);
+        if (! $versio) return $user->workSchedule;
+
+        return (new WorkSchedule())->forceFill([
+            'id' => $versio['work_schedule_id'], 'name' => $versio['nom'],
+            'days' => $versio['days'], 'rotacio' => $versio['rotacio'],
+        ]);
+    }
+
+    /** La versió antiga que cobreix aquell dia (la primera que acaba aquell dia o més tard), o null. */
+    public static function versio(int $userId, string $dia): ?array
+    {
+        $dia = substr($dia, 0, 10);
+        if (! isset(self::$versions[$userId]) || self::$versions[$userId]['t'] < time() - 60) {
+            self::$versions[$userId] = ['t' => time(), 'files' => HorariHistoric::where('user_id', $userId)
+                ->orderBy('fins')->orderBy('id')->get()
+                ->map(fn ($f) => ['fins' => $f->finsDia(), 'work_schedule_id' => $f->work_schedule_id,
+                    'nom' => $f->nom, 'days' => $f->days, 'rotacio' => $f->rotacio])->all()];
+        }
+        foreach (self::$versions[$userId]['files'] as $f) {
+            if ($f['fins'] >= $dia) return $f;
+        }
+
+        return null;
     }
 
     /** Té el dia canviat al quadrant (encara que sigui lliure)? */

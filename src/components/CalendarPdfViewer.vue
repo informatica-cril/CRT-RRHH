@@ -25,6 +25,7 @@
 import { ref, onMounted, watch, nextTick } from 'vue'
 import db from '../services/db'
 import { generateLaborCalendarPdf } from '../services/laborCalendarPdf'
+import { carregaHoraris } from '../utils/horariVigent'
 import * as pdfjsLib from 'pdfjs-dist/build/pdf'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`
@@ -42,13 +43,16 @@ const canvasEl = ref(null)
 // Festius i fichatges (es carreguen un cop / quan canvia el treballador)
 const holidaySet = ref(new Set())
 const workedDates = ref(new Set())
+const horaris = ref([])
 
 async function loadData() {
   try {
-    const [holidays, logs] = await Promise.all([
+    const [holidays, logs, anteriors] = await Promise.all([
       db.getHolidays().catch(() => []),
-      db.getWorkLogsByUser(props.worker.id).catch(() => [])
+      db.getWorkLogsByUser(props.worker.id).catch(() => []),
+      carregaHoraris(props.worker.id)
     ])
+    horaris.value = anteriors
     holidaySet.value = new Set((holidays || []).map(h => String(h.date).substring(0, 10)))
     workedDates.value = new Set((logs || []).filter(l => l.date).map(l => l.date.substring(0, 10)))
   } catch (e) {
@@ -66,6 +70,8 @@ async function build() {
       schedule: props.schedule,
       holidaySet: holidaySet.value,
       workedDates: workedDates.value,
+      horaris: horaris.value,
+      userId: props.worker.id,
       year: year.value
     })
     // Render a canvas amb pdfjs (una còpia de bytes: pdfjs pot transferir el buffer)

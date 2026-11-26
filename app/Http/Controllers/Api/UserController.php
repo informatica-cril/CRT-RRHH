@@ -264,8 +264,16 @@ class UserController extends Controller
             unset($data['password']);
         }
 
+        $request->validate(\App\Services\CanviHorari::regles());
         $horariAbans = $user->work_schedule_id;
+        $fotoAbans = \App\Services\CanviHorari::foto(WorkSchedule::find($horariAbans));
         $user->update($data);
+        if ((int) $user->work_schedule_id !== (int) $horariAbans) {
+            // Els dies d'abans del canvi es continuen llegint amb l'horari que tenien.
+            \App\Services\CanviHorari::registra($user, $fotoAbans,
+                \App\Services\CanviHorari::foto(WorkSchedule::find($user->work_schedule_id)), $request);
+            $user->unsetRelation('workSchedule');
+        }
         // Canvi d'horari: es tornen a calcular els trams dels seus fitxatges pendents.
         $tramsRecalculats = 0;
         if ((int) $user->work_schedule_id !== (int) $horariAbans) {

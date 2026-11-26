@@ -81,7 +81,7 @@ class WorkLogService
         if ($user && HorariDia::teQuadrant($user->id, $dia)) {
             return HorariDia::trams($user, $dia) !== [];
         }
-        $schedule = $user->workSchedule ?? null;
+        $schedule = HorariDia::plantillaVigent($user, $dia);
         if (! $schedule || ! is_array($schedule->days)) {
             return true; // sense horari definit → no bloquejar
         }

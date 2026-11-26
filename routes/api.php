@@ -665,6 +665,7 @@ Route::prefix('v1')->group(function () {
         Route::get('quadrant/any', [\App\Http\Controllers\Api\QuadrantController::class, 'any'])->middleware('role:admin,hr');
         Route::put('quadrant', [\App\Http\Controllers\Api\QuadrantController::class, 'desa'])->middleware('role:admin,hr');
         Route::post('quadrant/copia', [\App\Http\Controllers\Api\QuadrantController::class, 'copia'])->middleware('role:admin,hr');
+        Route::get('horari-historic', [\App\Http\Controllers\Api\HorariHistoricController::class, 'index']);
         Route::get('el-meu-quadrant', [\App\Http\Controllers\Api\QuadrantController::class, 'elMeu']);
         // Neteja de plantilles d'horari: veure qui les fa servir, ajuntar les iguals i esborrar les que no fa servir ningú.
         Route::get('plantilles-horari', [\App\Http\Controllers\Api\PlantillesHorariController::class, 'index'])->middleware('role:admin,hr');

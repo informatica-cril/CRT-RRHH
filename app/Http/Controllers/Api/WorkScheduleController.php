@@ -90,7 +90,15 @@ class WorkScheduleController extends Controller
             $data['rotacio'] = WorkSchedule::normalizeRotacio($data['rotacio']);
         }
 
+        $request->validate(\App\Services\CanviHorari::regles());
+        $fotoAbans = \App\Services\CanviHorari::foto($workSchedule->fresh());
         $workSchedule->update($data);
+        if (array_key_exists('days', $data) || array_key_exists('rotacio', $data)) {
+            $fotoAra = \App\Services\CanviHorari::foto($workSchedule->fresh());
+            foreach (\App\Models\User::where('work_schedule_id', $workSchedule->id)->get() as $persona) {
+                \App\Services\CanviHorari::registra($persona, $fotoAbans, $fotoAra, $request);
+            }
+        }
 
         // Horari nou: es tornen a calcular els trams dels fitxatges pendents de qui el fa servir
         // (les hores de fitxatge no canvien; només si cada tram és dins o fora d'horari).

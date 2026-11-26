@@ -189,6 +189,7 @@
 <script setup>
 import SelectorPersona from '../components/SelectorPersona.vue'
 import { ref, computed, onMounted } from 'vue'
+import { carregaHoraris, horariDelDia } from '../utils/horariVigent'
 import { useAuthStore } from '../stores/auth'
 import { useWorkLogStore } from '../stores/workLog'
 import { db } from '../services/db'
@@ -209,6 +210,7 @@ const workers = ref([])
 const users = ref([])
 const absences = ref([])
 const workSchedules = ref([])
+const horarisAnteriors = ref([])
 const authCodes = ref([])
 const holidaySet = ref(new Set())
 
@@ -223,6 +225,7 @@ async function fetchData() {
     if (authStore.isStaff) {
       const bulk = await db.getUsersBulk().catch(() => ({ work_schedules: [] }))
       workSchedules.value = bulk.work_schedules || []
+      carregaHoraris().then(h => { horarisAnteriors.value = h })
       authCodes.value = await db.getAuthCodes().catch(() => [])
       const holidays = await db.getHolidays().catch(() => [])
       holidaySet.value = new Set((holidays || []).map(h => String(h.date).substring(0, 10)))
@@ -307,7 +310,7 @@ const fisioMonthlyRows = computed(() => {
     if (sched) {
       workedDates.forEach(dateStr => {
         if (holidaySet.value.has(dateStr)) return
-        basic += scheduleDayHours(sched, new Date(dateStr + 'T00:00:00').getDay())
+        basic += scheduleDayHours(horariDelDia(sched, horarisAnteriors.value, w.id, dateStr), new Date(dateStr + 'T00:00:00').getDay())
       })
     }
 
