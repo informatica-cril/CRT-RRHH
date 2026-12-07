@@ -625,6 +625,9 @@ function avisos(l) {
   const a = []
   // Un fitxatge rebutjat ja està resolt: no queda res per revisar (ni hores de més, ni fora d'horari, ni fora de zona).
   if (l.status === 'rejected') return a
+  if (authStore.isStaff && Number(l.retard_min || 0) > 0) {
+    a.push({ text: `Entra ${formatHM(l.retard_min / 60)} tard`, to: 'vermell', ajuda: 'Més de 15 minuts de retard respecte del seu horari' })
+  }
   if (Number(l.extra_hours_unauthorized || 0) > 0) {
     a.push({ text: `${formatHM(l.extra_hours_unauthorized)} de més`, to: 'groc', ajuda: "Hores per sobre de la jornada que encara no s'han autoritzat" })
   }

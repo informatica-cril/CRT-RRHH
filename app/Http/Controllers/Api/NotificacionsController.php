@@ -91,6 +91,26 @@ class NotificacionsController extends Controller
             }
         }
 
+        // Retards de més de 15 minuts per revisar (últims 7 dies). Surt des que la persona fitxa l'entrada i
+        // desapareix quan RRHH aprova o rebutja el fitxatge. Un retard nou torna a avisar (l'id canvia).
+        if (in_array($u->role, ['admin', 'hr'], true)) {
+            $desDe = $ara->copy()->subDays(6)->toDateString();
+            $candidats = WorkLog::where('status', 'pending')->whereDate('date', '>=', $desDe)->pluck('id');
+            $retards = \App\Services\Retards::de($candidats);
+            if ($retards) {
+                $files = WorkLog::with('user:id,name')->whereIn('id', array_keys($retards))->orderByDesc('start_time')->get();
+                $noms = $files->take(3)->map(fn ($l) => "{$l->user?->name} ({$retards[$l->id]} min, "
+                    . Carbon::parse($l->getRawOriginal('date'))->format('d/m') . ')')->implode(', ');
+                $mes = $files->count() - 3;
+                $items[] = [
+                    'id' => 'retards-' . max(array_keys($retards)), 'tipus' => 'retard', 'nivell' => 'urgent',
+                    'titol' => $files->count() === 1 ? 'Una entrada amb més de 15 min de retard' : $files->count() . ' entrades amb més de 15 min de retard',
+                    'text' => $noms . ($mes > 0 ? " i {$mes} més" : '') . '.',
+                    'enllac' => '/work-logs?vista=tots', 'accio' => 'Revisar fitxatges',   // «Tots»: hi surten les jornades encara obertes
+                ];
+            }
+        }
+
         // L'id és fix: si canvia qui hi és no és un avís nou (abans tornava a sortir després de la ✕).
         // Saldo de minuts: persones al tope. RRHH i Superior han de decidir què se'n fa; desapareix quan ho decideixen.
         if (in_array($u->role, ['admin', 'hr'], true)) {

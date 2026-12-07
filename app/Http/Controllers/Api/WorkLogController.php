@@ -70,6 +70,12 @@ class WorkLogController extends Controller
             });
         }
 
+        // Entrades amb més de 15 minuts de retard (camp nou: l'app mòbil l'ignora).
+        $retards = \App\Services\Retards::de($logs->filter(fn ($w) => $w->status === 'pending')->pluck('id'));
+        $logs->each(function ($w) use ($retards) {
+            if (isset($retards[$w->id])) $w->setAttribute('retard_min', $retards[$w->id]);
+        });
+
         // Jornades obertes d'altres dies: si la persona ja ha declarat l'hora de sortida, es diu (camp nou: l'app mòbil
         // l'ignora). Passen de «sense sortida» a «sortida declarada per aplicar».
         $obertes = $logs->filter(fn ($w) => ! $w->getRawOriginal('end_time') && $w->status !== 'rejected'
