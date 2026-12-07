@@ -20,7 +20,7 @@ final class HoresDenegades
     /** Les hores es guarden amb 2 decimals: un minut de diferència és arrodoniment. */
     private const ARRODONIMENT_MIN = 1;
 
-    public static function aplica(WorkLog $log, int $minuts, int $autorId): void
+    public static function aplica(WorkLog $log, int $minuts, ?int $autorId): void
     {
         // Primer els de dins de zona; si no n'hi ha prou, els de fora de zona (si no, en aprovar el fitxatge
         // el temps denegat tornava a comptar).

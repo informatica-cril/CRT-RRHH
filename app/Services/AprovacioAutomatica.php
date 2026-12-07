@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  *     de tram del seu horari d'aquell dia;
  *   - entrada, sortida i tots els trams són dins de zona;
  *   - no té hores extra (ni codi ni més minuts de més que el marge) ni és un dia fora de quadrant.
- *     Els minuts de més dins del marge no bloquegen (RRHH, 20-10-2026): queden apuntats sense
- *     autoritzar (no compten) i es poden acceptar igualment si cal;
+ *     Els minuts de més dins del marge no bloquegen (RRHH, 20-10-2026) i ja no queden preguntant:
+ *     no compten (RRHH, 07-12-2026, MinutsDinsMarge);
  *   - no té cap incidència: alertes obertes, canvis fets a mà o sense GPS, trams rebutjats,
  *     jornada amb fites de domi o pausa obligatòria sense fer.
  * Si en falla una, es queda pendent com fins ara. Els trams curts de fora d'horari que cauen dins
@@ -34,7 +34,9 @@ final class AprovacioAutomatica
      */
     private static function motiuModificacio(WorkLog $log): ?string
     {
-        $m = $log->modifications()->whereNotIn('action', self::ACCIONS_NORMALS)->orderByDesc('id')->first();
+        $m = $log->modifications()->whereNotIn('action', self::ACCIONS_NORMALS)
+            ->where(fn ($q) => $q->whereNull('comment')->orWhere('comment', 'not like', MinutsDinsMarge::MARCA . '%'))
+            ->orderByDesc('id')->first();
         if (! $m) return null;
         $laPersona = (int) $m->user_id === (int) $log->user_id;
         $nous = is_array($m->new_values) ? $m->new_values : [];
@@ -106,6 +108,8 @@ final class AprovacioAutomatica
         $conf = AprovacioAutomaticaSetting::getSettings();
         if (! $conf->enabled) return false;
         $log->refresh();
+        // Encara que el fitxatge quedi per revisar per una altra cosa, els minuts del marge no es pregunten.
+        MinutsDinsMarge::aplica($log, $conf->marge_minuts);
         if (self::motiu($log, $conf->marge_minuts) !== null) return false;
         self::aprova($log, 'en fitxar la sortida');
 

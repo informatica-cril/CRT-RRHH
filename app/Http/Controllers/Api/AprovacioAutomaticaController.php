@@ -7,6 +7,7 @@ use App\Models\AprovacioAutomaticaSetting;
 use App\Models\AuditLog;
 use App\Models\WorkLog;
 use App\Services\AprovacioAutomatica;
+use App\Services\MinutsDinsMarge;
 use Illuminate\Http\Request;
 
 /**
@@ -55,6 +56,7 @@ class AprovacioAutomaticaController extends Controller
         $motius = [];
         $q->orderBy('id')->chunkById(200, function ($logs) use ($marge, &$aprovats, &$motius) {
             foreach ($logs as $log) {
+                MinutsDinsMarge::aplica($log, $marge);
                 $motiu = AprovacioAutomatica::motiu($log, $marge);
                 if ($motiu === null) {
                     AprovacioAutomatica::aprova($log, 'amb «Aprovar tots els correctes»');
