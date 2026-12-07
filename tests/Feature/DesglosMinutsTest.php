@@ -45,6 +45,24 @@ class DesglosMinutsTest extends TestCase
         ]);
     }
 
+    public function test_ensenya_com_va_la_bossa(): void
+    {
+        $id = $this->fitxatge();
+        $persona = (int) DB::table('work_logs')->where('id', $id)->value('user_id');
+        \App\Services\SaldoMinuts::oblida();   // la configuració es recorda entre proves
+        \App\Models\SaldoMinutsSetting::getSettings()->update(['enabled' => true, 'actiu_des' => '2026-12-01', 'tope_minuts' => 15]);
+        \App\Services\SaldoMinuts::oblida();
+        \App\Models\SaldoMinutsApunt::create(['user_id' => $persona, 'tipus' => 'ajust', 'date' => '2026-12-02',
+            'delta_aplicat' => 4, 'saldo_despres' => 4, 'entrada_delta' => 0, 'sortida_delta' => 0, 'excedent' => 0]);
+        Sanctum::actingAs($this->usuari('hr'));
+
+        $this->getJson("/api/v1/work-logs/{$id}/desglos")->assertOk()->assertJson(['bossa' => [
+            'aquest_dia' => 0, 'saldo_ara' => 4, 'tope' => 15,
+            'moviments' => [['dia' => '2026-12-02', 'minuts' => 4, 'saldo' => 4, 'ajust' => true]],
+        ]]);
+        \App\Services\SaldoMinuts::oblida();
+    }
+
     public function test_un_treballador_no_el_pot_demanar(): void
     {
         $id = $this->fitxatge();

@@ -113,4 +113,20 @@ class MinutsDinsMargeTest extends TestCase
         $this->assertEquals(0.03, $petit->fresh()->extra_hours_unauthorized);
         $this->assertSame(0, DB::table('work_log_segments')->where('no_computa', true)->count());
     }
+
+    public function test_un_que_no_s_ha_de_tocar_no_atura_la_neteja(): void
+    {
+        $justificat = $this->fitxatge(0.2);
+        \App\Models\TempsExtraJustificacio::create(['work_log_id' => $justificat->id, 'user_id' => $justificat->user_id, 'minuts' => 12,
+            'minuts_abans' => 0, 'minuts_despres' => 12, 'sense_horari' => false, 'motiu' => 'exces_jornada',
+            'explicacio' => 'He acabat una visita', 'automatica' => false]);
+        $seguent = $this->fitxatge(0.03);
+        $m = require database_path('migrations/2026_12_07_000003_acaba_d_aplicar_el_marge_als_pendents.php');
+
+        $m->up();
+
+        $this->assertEquals(0.2, $justificat->fresh()->extra_hours_unauthorized);
+        $this->assertEquals(0, $seguent->fresh()->extra_hours_unauthorized);
+        $this->assertSame('pending', $seguent->fresh()->status);
+    }
 }

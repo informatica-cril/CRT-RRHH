@@ -360,11 +360,28 @@
         <ul class="wl-desglos-llista">
           <li v-if="desglos.horari.length > 1">Torn partit: {{ desglos.horari.join(' i ') }}.</li>
           <li v-if="desglos.fora_zona_descomptats_min">Fora de zona, no compten: <strong>{{ fmtDurada(desglos.fora_zona_descomptats_min) }}</strong></li>
-          <li v-if="desglos.bossa_min">La bossa de minuts n'ha recollit: <strong>{{ fmtMin(desglos.bossa_min) }}</strong></li>
+          <li v-if="desglos.bossa_min && !desglos.bossa">La bossa de minuts n'ha recollit: <strong>{{ fmtMin(desglos.bossa_min) }}</strong></li>
           <li v-if="desglos.autoritzats_min">Temps de més ja acceptat: <strong>{{ fmtDurada(desglos.autoritzats_min) }}</strong></li>
           <li v-if="desglos.denegats_min">Temps denegat: <strong>{{ fmtDurada(desglos.denegats_min) }}</strong></li>
           <li>Temps de més per decidir: <strong>{{ desglos.per_decidir_min ? fmtDurada(desglos.per_decidir_min) : 'cap' }}</strong></li>
         </ul>
+        <div v-if="desglos.bossa" class="wl-bossa">
+          <div class="wl-bossa-cap">
+            <strong>⏱ Bossa de minuts</strong>
+            <span>Ara: <strong>{{ fmtMin(desglos.bossa.saldo_ara) }}</strong> <span class="text-muted">(límit ±{{ desglos.bossa.tope }} min)</span></span>
+          </div>
+          <div class="text-small">Aquest dia: {{ desglos.bossa.aquest_dia ? fmtMin(desglos.bossa.aquest_dia) : 'no ha mogut res' }}</div>
+          <table v-if="desglos.bossa.moviments.length" class="wl-desglos">
+            <thead><tr><th>Últims moviments</th><th>Minuts</th><th>Saldo</th></tr></thead>
+            <tbody>
+              <tr v-for="(m, i) in desglos.bossa.moviments" :key="i">
+                <td>{{ dataCurta(m.dia) }}<span v-if="m.ajust" class="text-muted"> · ajust de RRHH</span></td>
+                <td>{{ fmtMin(m.minuts) }}</td>
+                <td>{{ fmtMin(m.saldo) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -1222,6 +1239,9 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-desglos th, .wl-desglos td { white-space: nowrap; }
 .wl-desglos-resum { margin: 14px 0 8px; font-weight: 600; }
 .wl-desglos-llista { margin: 0; padding-left: 18px; font-size: .85rem; line-height: 1.7; }
+.wl-bossa { margin-top: 14px; border-top: 1px solid var(--color-border-light); padding-top: 12px; }
+.wl-bossa-cap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.wl-bossa table { width: 100%; margin-top: 8px; }
 .wl-auto { font-size: .7rem; padding: 2px 8px; border-radius: 99px; background: #eef2ff; color: #3730a3; }
 .wl-check { width: 34px; text-align: center; }
 .wl-check input { width: 17px; height: 17px; cursor: pointer; }

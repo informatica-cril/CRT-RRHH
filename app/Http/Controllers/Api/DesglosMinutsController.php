@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\SaldoMinutsApunt;
+use App\Models\SaldoMinutsSetting;
 use App\Models\WorkLog;
 use App\Services\HorariDia;
 use App\Services\SaldoMinuts;
@@ -64,7 +66,25 @@ class DesglosMinutsController extends Controller
             'autoritzats_min' => (int) round((float) $workLog->extra_hours_authorized * 60),
             'denegats_min' => (int) $workLog->segments()->where('no_computa', true)->sum('duration_minutes'),
             'per_decidir_min' => $workLog->status === 'rejected' ? 0 : (int) round((float) $workLog->extra_hours_unauthorized * 60),
+            'bossa' => $this->bossa($workLog->user_id, $apunt),
         ]);
+    }
+
+    /** Com va la bossa de minuts de la persona: el que ha mogut aquest dia, el saldo d'ara i els últims moviments. */
+    private function bossa(int $userId, ?array $apunt): ?array
+    {
+        if (! SaldoMinuts::activa()) return null;
+        $moviments = SaldoMinutsApunt::where('user_id', $userId)->orderByDesc('date')->orderByDesc('id')->limit(6)->get();
+
+        return [
+            'aquest_dia' => $apunt ? (int) $apunt['delta_aplicat'] : 0,
+            'saldo_ara' => SaldoMinuts::saldo($userId),
+            'tope' => (int) SaldoMinutsSetting::getSettings()->tope_minuts,
+            'moviments' => $moviments->map(fn ($a) => [
+                'dia' => $a->date->toDateString(), 'minuts' => (int) $a->delta_aplicat,
+                'saldo' => (int) $a->saldo_despres, 'ajust' => $a->tipus === 'ajust',
+            ])->all(),
+        ];
     }
 
     private function minuts(Carbon $de, Carbon $a): int
