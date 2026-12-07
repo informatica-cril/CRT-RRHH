@@ -156,10 +156,12 @@
     <div v-if="ambCaselles && seleccionats.length" class="wl-seleccio">
       <strong>{{ seleccionats.length }}</strong> fitxatge{{ seleccionats.length === 1 ? '' : 's' }} seleccionat{{ seleccionats.length === 1 ? '' : 's' }}
       <template v-if="selPendents.length">
-        <button type="button" class="btn btn-success btn-sm" :disabled="aprovant" @click="aprovaSeleccionats"
+        <button type="button" class="btn btn-success btn-sm" :disabled="aprovant" @click="aprovaSeleccionats(selAmbExtra ? 'accepta' : null)"
           title="S'aproven tal com estan, encara que tinguin coses per revisar">
-          {{ aprovant ? 'Aprovant…' : `✅ Aprovar (${selPendents.length})` }}
+          {{ aprovant ? 'Aprovant…' : `✅ ${selAmbExtra ? 'Aprovar tot' : 'Aprovar'} (${selPendents.length})` }}
         </button>
+        <button v-if="selAmbExtra" type="button" class="btn btn-outline btn-sm" :disabled="aprovant" @click="aprovaSeleccionats('denega')"
+          title="S'aprova la jornada però el temps de més no compta">Aprovar sense el temps de més</button>
         <button type="button" class="btn btn-danger btn-sm" :disabled="aprovant" @click="rebutjaSeleccionats">❌ Rebutjar ({{ selPendents.length }})</button>
       </template>
       <button v-if="selResolts.length && authStore.canManageStaff" type="button" class="btn btn-outline btn-sm" :disabled="aprovant" @click="reobreSeleccionats"
@@ -216,20 +218,12 @@
               </td>
               <td>
                 <!-- Una sola llista del que cal mirar, en frases curtes; si no hi ha res, es diu clarament. -->
+                <div v-if="avisos(log).length && log.status === 'pending'" class="wl-cal-revisar">Cal revisar:</div>
                 <ul v-if="avisos(log).length" class="wl-avisos">
                   <li v-for="a in avisos(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
                 </ul>
-                <!-- Hores de més sense autoritzar (p. ex. ha cobert un torn): RRHH i admin les accepten aquí mateix. -->
-                <div v-if="authStore.canManageStaff && log.end_time && log.status !== 'rejected' && Number(log.extra_hours_unauthorized || 0) > 0" class="wl-extra-accions">
-                  <button type="button" class="btn btn-outline btn-sm wl-accepta" :disabled="acceptant === log.id" @click="acceptaHoresDeMes(log)"
-                    title="Les compta com a hores de més autoritzades (extra o complementàries segons la jornada)">
-                    ✔ Acceptar {{ formatHM(log.extra_hours_unauthorized) }} de més
-                  </button>
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="denegaHoresDeMes(log)"
-                    title="Les hores de més no es compten ni queden pendents; la quantitat denegada queda a l'historial">
-                    ✖ Denegar
-                  </button>
-                </div>
+                <!-- Les hores de més es decideixen amb els botons de la columna d'accions. -->
+                <template v-if="extraPerDecidir(log)"></template>
                 <!-- Si el motiu de per què no s'ha aprovat sol ja surt a la llista d'avisos de dalt (hores extra, temps fora
                      d'horari), no es repeteix. -->
                 <template v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto && motiuRepetit(log)"></template>
@@ -270,10 +264,31 @@
                     <button class="btn btn-outline btn-sm" @click="viewDetail(log.id)" title="Veure com es divideix el fitxatge i el seu historial">🔍 Detall</button>
                     <button v-if="authStore.canManageStaff && idsMarge.has(log.id)" class="btn btn-outline btn-sm" @click="obreRatxa(log)" title="Veure els dies de la ratxa de fitxatges fora d'horari">📅 Ratxa</button>
                   </div>
-                  <div v-if="authStore.isStaff && log.status === 'pending'" class="wl-accions-fila">
+                  <!-- Una sola decisió per fitxatge: amb temps de més, es tria aquí mateix si compta o no. -->
+                  <template v-if="authStore.isStaff && log.status === 'pending' && extraPerDecidir(log)">
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-success btn-sm" :disabled="acceptant === log.id" @click="aprovaAmbExtra(log, 'accepta')">✔ Aprovar tot</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="aprovaAmbExtra(log, 'denega')">Aprovar sense {{ formatHM(log.extra_hours_unauthorized) }} de més</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-danger btn-sm" :disabled="acceptant === log.id" @click="openReject(log.id)">{{ t('reject') }}</button>
+                    </div>
+                  </template>
+                  <div v-else-if="authStore.isStaff && log.status === 'pending'" class="wl-accions-fila">
                     <button class="btn btn-success btn-sm" @click="approve(log.id)">{{ t('approve') }}</button>
                     <button class="btn btn-danger btn-sm" @click="openReject(log.id)">{{ t('reject') }}</button>
                   </div>
+                  <!-- Aprovats abans (o per coordinació) que encara tenen el temps de més per decidir. -->
+                  <template v-if="log.status === 'approved' && extraPerDecidir(log)">
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-success btn-sm" :disabled="acceptant === log.id" @click="acceptaHoresDeMes(log)">✔ Comptar {{ formatHM(log.extra_hours_unauthorized) }} de més</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="denegaHoresDeMes(log)">✖ No comptar-los</button>
+                    </div>
+                  </template>
                   <!-- RRHH i admin poden tornar a revisar el que ja s'ha resolt (p. ex. coordinació). -->
                   <div v-if="authStore.canManageStaff && log.status !== 'pending'" class="wl-accions-fila">
                     <button class="btn btn-outline btn-sm" @click="reobrir(log)" title="Torna el fitxatge a «Pendent» per revisar-lo una altra vegada">↺ Tornar a revisar</button>
@@ -563,16 +578,16 @@ function avisos(l) {
   // Un fitxatge rebutjat ja està resolt: no queda res per revisar (ni hores de més, ni fora d'horari, ni fora de zona).
   if (l.status === 'rejected') return a
   if (Number(l.extra_hours_unauthorized || 0) > 0) {
-    a.push({ text: `${formatHM(l.extra_hours_unauthorized)} extra sense aprovar`, to: 'groc', ajuda: "Hores per sobre de la jornada que encara no s'han autoritzat" })
+    a.push({ text: `${formatHM(l.extra_hours_unauthorized)} de més`, to: 'groc', ajuda: "Hores per sobre de la jornada que encara no s'han autoritzat" })
   }
   if (horesForaHorari(l) > 0) {
-    a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: no compta fins que s'aprova al detall" })
+    a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: compta quan s'aprova el fitxatge" })
   }
   // Fitxar fora de la zona: es diu clarament a la fila (i la fila es pinta rogenca) mentre no es revisi.
   if (!(Number(l.hours_out_of_area || 0) > 0) && teForaZona(l)) {
     const m = Number(l.minuts_fora_zona_pendents || 0)
     a.push({ text: m > 0 ? `Ha fitxat fora de la seva zona (${formatHM(m / 60)})` : 'Ha fitxat fora de la seva zona', to: 'vermell',
-      ajuda: "Part del fitxatge és fora de la zona assignada: no compta fins que s'aprova al detall" })
+      ajuda: "Part del fitxatge és fora de la zona assignada: compta quan s'aprova el fitxatge" })
   }
   if (Number(l.hours_out_of_area || 0) > 0) {
     a.push({ text: `${formatHM(l.hours_out_of_area)} fora de zona (no compten)`, to: 'vermell', ajuda: "Temps fitxat lluny de la zona assignada; es descompta" })
@@ -595,6 +610,25 @@ Motiu (opcional): p. ex. ha cobert el torn d'una companya.`, { obligatori: false
     await workLogStore.loadLogs()
   } catch (e) {
     avisa(e?.message || "No s'han pogut acceptar.", 'error')
+  } finally {
+    acceptant.value = null
+  }
+}
+
+// Aprovar el fitxatge i resoldre'n el temps de més d'un sol cop.
+async function aprovaAmbExtra(log, extra) {
+  let motiu = null
+  if (extra === 'denega') {
+    motiu = await demanaMotiuSenseExtra(`Aprovar el fitxatge de ${getUserName(log.user_id)} del ${formatDate(log.date)} sense ${formatHM(log.extra_hours_unauthorized)} de més?`)
+    if (motiu === null) return
+  }
+  acceptant.value = log.id
+  try {
+    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: [log.id], extra, motiu: motiu?.trim() || null })
+    if (r?.no_aprovats?.length) avisa(`No s'ha aprovat: ${textNoAprovats(r)}`, 'error')
+    await workLogStore.loadLogs()
+  } catch (e) {
+    avisa(e?.message || "No s'ha pogut aprovar.", 'error')
   } finally {
     acceptant.value = null
   }
@@ -724,15 +758,32 @@ function seleccionaTots(marcat) {
 }
 // Canviar de mes, persona o vista buida la selecció: no s'han d'aprovar fitxatges que ja no es veuen.
 watch([selectedMonth, selectedUser, vista], () => { seleccionats.value = [] })
-async function aprovaSeleccionats() {
+// Hores de més pendents que RRHH i admin resolen amb la mateixa decisió que el fitxatge.
+const extraPerDecidir = (l) => authStore.canManageStaff && !!l.end_time && l.status !== 'rejected' && Number(l.extra_hours_unauthorized || 0) > 0
+const selAmbExtra = computed(() => selPendents.value.filter(id => { const l = workLogStore.logs.find(x => x.id === id); return l && extraPerDecidir(l) }).length)
+const MOTIU_SENSE_EXTRA = 'No calia fer aquest temps de més.'
+const demanaMotiuSenseExtra = (que) => demana(`${que}
+El temps de més no comptarà. Motiu (obligatori, mínim 10 caràcters): la persona el podrà llegir.`, { obligatori: true, minim: 10, valor: MOTIU_SENSE_EXTRA })
+const textNoAprovats = (r) => [...new Set((r?.no_aprovats || []).map(x => x.motiu))].join(' ')
+
+async function aprovaSeleccionats(extra = null) {
   const n = selPendents.value.length
-  if (!await confirma(`Aprovar ${n} fitxatge${n === 1 ? '' : 's'}?`)) return
+  const quants = `${n} fitxatge${n === 1 ? '' : 's'}`
+  let motiu = null
+  if (extra === 'denega') {
+    motiu = await demanaMotiuSenseExtra(`Aprovar ${quants} sense el temps de més?`)
+    if (motiu === null) return
+  } else {
+    const avis = extra ? `\n${selAmbExtra.value} tenen temps de més, que també quedarà acceptat.` : ''
+    if (!await confirma(`Aprovar ${quants}?${avis}`)) return
+  }
   aprovant.value = true
   try {
-    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: selPendents.value })
+    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: selPendents.value, ...(extra ? { extra, motiu: motiu?.trim() || null } : {}) })
     seleccionats.value = []
     await workLogStore.loadLogs()
-    if (r?.omesos) alert(`${r.aprovats} aprovats. ${r.omesos} ja no eren pendents i no s'han tocat.`)
+    if (r?.no_aprovats?.length) alert(`${r.aprovats} aprovats. ${r.no_aprovats.length} continuen pendents: ${textNoAprovats(r)}`)
+    else if (r?.omesos) alert(`${r.aprovats} aprovats. ${r.omesos} ja no eren pendents i no s'han tocat.`)
   } catch (e) {
     alert(e?.message || "No s'han pogut aprovar.")
   } finally {
@@ -1102,9 +1153,7 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-avis-vermell { color: #b91c1c; }
 .wl-ok { font-size: .78rem; color: #15803d; }
 .wl-motiu { font-size: .78rem; font-weight: 500; }
-.wl-accepta { margin-top: 6px; font-size: .74rem; padding: 3px 9px; }
-.wl-extra-accions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.wl-extra-accions .btn { margin-top: 6px; font-size: .74rem; padding: 3px 9px; }
+.wl-cal-revisar { font-size: .74rem; font-weight: 700; margin-bottom: 3px; }
 .wl-auto { font-size: .7rem; padding: 2px 8px; border-radius: 99px; background: #eef2ff; color: #3730a3; }
 .wl-check { width: 34px; text-align: center; }
 .wl-check input { width: 17px; height: 17px; cursor: pointer; }
