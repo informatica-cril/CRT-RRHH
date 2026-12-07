@@ -222,6 +222,7 @@
                 <ul v-if="avisos(log).length" class="wl-avisos">
                   <li v-for="a in avisos(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
                 </ul>
+                <button v-if="authStore.isStaff && log.end_time" type="button" class="wl-desglos-boto" @click="obreDesglos(log)">🔎 D'on surten els minuts?</button>
                 <!-- Les hores de més es decideixen amb els botons de la columna d'accions. -->
                 <template v-if="extraPerDecidir(log)"></template>
                 <!-- Si el motiu de per què no s'ha aprovat sol ja surt a la llista d'avisos de dalt (hores extra, temps fora
@@ -334,6 +335,36 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- D'on surten els minuts d'un fitxatge -->
+    <div v-if="desglos" class="modal-overlay" @click.self="desglos = null">
+      <div class="modal" style="max-width:560px;">
+        <div class="modal-header">
+          <h3 class="modal-title">🔎 {{ desglos.persona }} · {{ dataCurta(desglos.dia) }}</h3>
+          <button class="icon-btn" @click="desglos = null">✕</button>
+        </div>
+        <p v-if="desglos.sense_horari" class="text-small text-muted">Aquell dia no té horari: es compara amb una jornada de 8 h.</p>
+        <div class="table-container">
+          <table class="wl-desglos">
+            <thead><tr><th></th><th>Horari</th><th>Fitxat</th><th>Diferència</th></tr></thead>
+            <tbody>
+              <tr v-for="f in filesDesglos" :key="f.nom">
+                <th>{{ f.nom }}</th><td>{{ f.horari }}</td><td>{{ f.fitxat }}</td><td>{{ f.diferencia }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="wl-desglos-resum">{{ resumDesglos }}</p>
+        <ul class="wl-desglos-llista">
+          <li v-if="desglos.horari.length > 1">Torn partit: {{ desglos.horari.join(' i ') }}.</li>
+          <li v-if="desglos.fora_zona_descomptats_min">Fora de zona, no compten: <strong>{{ fmtDurada(desglos.fora_zona_descomptats_min) }}</strong></li>
+          <li v-if="desglos.bossa_min">La bossa de minuts n'ha recollit: <strong>{{ fmtMin(desglos.bossa_min) }}</strong></li>
+          <li v-if="desglos.autoritzats_min">Temps de més ja acceptat: <strong>{{ fmtDurada(desglos.autoritzats_min) }}</strong></li>
+          <li v-if="desglos.denegats_min">Temps denegat: <strong>{{ fmtDurada(desglos.denegats_min) }}</strong></li>
+          <li>Temps de més per decidir: <strong>{{ desglos.per_decidir_min ? fmtDurada(desglos.per_decidir_min) : 'cap' }}</strong></li>
+        </ul>
       </div>
     </div>
 
@@ -674,6 +705,39 @@ onMounted(carregaAvisosMarge)
 // són els de la vista «fora d'horari seguit» i els que porten la marca a la llista.
 const marquesRatxa = ref({ ids: [], rangs: {} })
 const idsMarge = computed(() => new Set(marquesRatxa.value.ids))
+// D'on surten els minuts: l'horari del dia contra el que s'ha fitxat (el calcula el servidor).
+const desglos = ref(null)
+async function obreDesglos(log) {
+  try {
+    desglos.value = await api.get(`/v1/work-logs/${log.id}/desglos`)
+  } catch (e) {
+    alert(e?.message || "No s'ha pogut carregar el desglossament.")
+  }
+}
+const fmtDurada = (min) => formatHM(Math.abs(min) / 60)
+const filesDesglos = computed(() => {
+  const d = desglos.value
+  if (!d) return []
+  const quan = (min, mes, menys) => (min === null ? '—' : min === 0 ? 'a l\'hora' : `${fmtDurada(min)} ${min > 0 ? mes : menys}`)
+  const dif = d.diferencia_min
+  return [
+    { nom: 'Entrada', horari: d.entrada.horari || '—', fitxat: d.entrada.fitxat, diferencia: quan(d.entrada.minuts, 'abans', 'tard') },
+    { nom: 'Sortida', horari: d.sortida.horari || '—', fitxat: d.sortida.fitxat, diferencia: quan(d.sortida.minuts, 'després', 'abans') },
+    { nom: 'Total', horari: fmtDurada(d.jornada_min), fitxat: fmtDurada(d.fitxat_min), diferencia: dif === 0 ? 'just' : `${fmtDurada(dif)} de ${dif > 0 ? 'més' : 'menys'}` },
+  ]
+})
+const resumDesglos = computed(() => {
+  const d = desglos.value
+  if (!d) return ''
+  const e = d.entrada.minuts, s = d.sortida.minuts, dif = d.diferencia_min
+  const parts = []
+  if (e) parts.push(`entra ${fmtDurada(e)} ${e > 0 ? 'abans' : 'tard'}`)
+  if (s) parts.push(`surt ${fmtDurada(s)} ${s > 0 ? 'després' : 'abans'}`)
+  const total = dif === 0 ? 'fa just la seva jornada' : `fa ${fmtDurada(dif)} de ${dif > 0 ? 'més' : 'menys'}`
+  const text = parts.length ? `${parts.join(' i ')}: en total, ${total}.` : `En total, ${total}.`
+  return text.charAt(0).toUpperCase() + text.slice(1)
+})
+
 const ratxaOberta = ref(null)
 async function obreRatxa(log) {
   try {
@@ -1154,6 +1218,10 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-ok { font-size: .78rem; color: #15803d; }
 .wl-motiu { font-size: .78rem; font-weight: 500; }
 .wl-cal-revisar { font-size: .74rem; font-weight: 700; margin-bottom: 3px; }
+.wl-desglos-boto { display: block; background: none; border: 0; padding: 0; margin: 5px 0; font-size: .74rem; color: var(--color-primary); text-decoration: underline; cursor: pointer; text-align: left; }
+.wl-desglos th, .wl-desglos td { white-space: nowrap; }
+.wl-desglos-resum { margin: 14px 0 8px; font-weight: 600; }
+.wl-desglos-llista { margin: 0; padding-left: 18px; font-size: .85rem; line-height: 1.7; }
 .wl-auto { font-size: .7rem; padding: 2px 8px; border-radius: 99px; background: #eef2ff; color: #3730a3; }
 .wl-check { width: 34px; text-align: center; }
 .wl-check input { width: 17px; height: 17px; cursor: pointer; }

@@ -608,6 +608,8 @@ Route::prefix('v1')->group(function () {
 
         // ── Work Log Detail (vista con tramos) ── controlador: titular o staff
         Route::get('work-logs/{workLog}/detail', [WorkLogController::class, 'detail']);
+        // D'on surten els minuts d'un fitxatge (horari del dia contra el fitxat): gestió.
+        Route::get('work-logs/{workLog}/desglos', [\App\Http\Controllers\Api\DesglosMinutsController::class, 'show'])->middleware('role:admin,coordinator,hr');
 
         // ── Work Log Modifications (trazabilidad) ── controlador: titular o staff
         Route::get('work-logs/{workLog}/modifications', [WorkLogModificationController::class, 'index']);
