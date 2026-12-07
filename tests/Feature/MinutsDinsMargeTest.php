@@ -97,4 +97,20 @@ class MinutsDinsMargeTest extends TestCase
         $this->assertEquals(0.2, $petit->fresh()->extra_hours_unauthorized);
         $this->assertSame('extra', $petit->fresh()->hour_status);
     }
+
+    public function test_els_pendents_d_abans_tambe_deixen_de_preguntar_i_es_pot_desfer(): void
+    {
+        $petit = $this->fitxatge(0.03);   // 2 min
+        $gran = $this->fitxatge(0.5);
+        $m = require database_path('migrations/2026_12_07_000002_aplica_el_marge_als_fitxatges_pendents.php');
+
+        $m->up();
+        $this->assertEquals(0, $petit->fresh()->extra_hours_unauthorized);
+        $this->assertSame('pending', $petit->fresh()->status);
+        $this->assertEquals(0.5, $gran->fresh()->extra_hours_unauthorized);
+
+        $m->down();
+        $this->assertEquals(0.03, $petit->fresh()->extra_hours_unauthorized);
+        $this->assertSame(0, DB::table('work_log_segments')->where('no_computa', true)->count());
+    }
 }
