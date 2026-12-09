@@ -135,7 +135,7 @@
                     <span class="msg-file-icon">📎</span>
                     <span>{{ msg.file_name }}</span>
                   </div>
-                  <span class="msg-text">{{ msg.content }}</span>
+                  <span class="msg-text" v-html="formatText(msg.content)"></span>
                   <span class="msg-time">{{ formatMsgTime(msg.created_at) }}</span>
                 </div>
               </div>
@@ -165,11 +165,13 @@
               <button @click="pendingFile = null">✕</button>
             </div>
             <FrasesRapides class="chat-frases" clau="xat" v-model="newMessage" />
-            <textarea 
-              v-model="newMessage" 
+            <textarea
+              ref="caixaText"
+              v-model="newMessage"
               @keydown.enter.exact.prevent="sendMessage"
-              placeholder="Escriu un missatge... 💬"
-              rows="1"
+              @input="ajustaAlcada"
+              placeholder="Escriu un missatge... (Enter envia · Maj+Enter fa un salt de línia)"
+              rows="2"
             ></textarea>
           </div>
           <button class="chat-send-btn" @click="sendMessage" :disabled="!newMessage.trim() && !pendingFile" :class="{ ready: newMessage.trim() || pendingFile }">
@@ -239,7 +241,7 @@
 <script setup>
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
-import { ref, computed, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { db } from '../services/db'
 import { useAuthStore } from '../stores/auth'
 import { auditLog } from '../services/audit'
@@ -262,6 +264,15 @@ const searchQuery = ref('')
 const activeConversation = ref(null)
 const activeMessages = ref([])
 const newMessage = ref('')
+// La caixa creix amb el text (fins a uns 45% de la pantalla) perquè es vegi tot el que s'escriu.
+const caixaText = ref(null)
+function ajustaAlcada() {
+  const t = caixaText.value
+  if (!t) return
+  t.style.height = 'auto'
+  t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.45)) + 'px'
+}
+watch(newMessage, () => nextTick(ajustaAlcada))
 const pendingFile = ref(null)
 const messagesContainer = ref(null)
 const myStatus = ref('online')
@@ -438,9 +449,15 @@ function getUserName(id) {
 
 function getUnread(convId) { return unreadCounts.value[convId] || 0 }
 function getLastMsgTime(convId) { return lastMessages.value[convId]?.created_at }
+// Respecta els salts de línia (CSS pre-wrap) i deixa fer **negreta**. Primer s'escapa tot l'HTML: el text mai s'executa.
+function formatText(t) {
+  const net = String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return net.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+}
 function getLastMsgPreview(convId) {
   const msg = lastMessages.value[convId]
-  if (!msg) return '✨ Cap missatge'
+  // Sense missatges el servidor pot tornar un objecte buit: abans sortia «Desconegut:».
+  if (!msg || (!msg.id && !msg.content && !msg.file_name)) return '✨ Cap missatge'
   const sender = msg.sender_id === authStore.userId ? 'Tu' : getUserName(msg.sender_id).split(' ')[0]
   const text = msg.type === 'image' ? '📷 Imatge' : msg.type === 'file' ? `📎 ${msg.file_name}` : msg.content
   return `${sender}: ${text?.substring(0, 35) || ''}${text?.length > 35 ? '...' : ''}`
@@ -653,7 +670,7 @@ async function createConversation() {
 .msg-sender { font-size: 0.72rem; font-weight: 600; color: var(--color-text-secondary); margin-bottom: 2px; padding-left: 4px; }
 .msg-bubble { padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--color-bg-secondary); font-size: 0.9rem; line-height: 1.5; word-break: break-word; position: relative; }
 .msg-bubble.mine { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border-radius: 18px 18px 6px 18px; }
-.msg-text { margin-right: 40px; }
+.msg-text { margin-right: 40px; white-space: pre-wrap; }
 .msg-time { position: absolute; bottom: 4px; right: 10px; font-size: 0.6rem; opacity: 0.6; }
 .msg-image img { max-width: 100%; max-height: 280px; border-radius: 12px; cursor: pointer; display: block; margin-bottom: 4px; }
 .msg-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.06); margin-bottom: 4px; font-size: 0.85rem; }
@@ -675,7 +692,7 @@ async function createConversation() {
 .chat-input-wrap { flex: 1; border: 1px solid var(--color-border-light); border-radius: 16px; overflow: hidden; transition: border-color 0.2s; }
 .chat-input-wrap:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
 .chat-frases { padding: 8px 12px 0; margin: 0; }
-.chat-input-wrap textarea { border: none; background: none; width: 100%; resize: none; padding: 10px 14px; font-size: 0.9rem; min-height: 38px; max-height: 100px; font-family: inherit; outline: none; color: var(--color-text); }
+.chat-input-wrap textarea { border: none; background: none; width: 100%; resize: none; padding: 10px 14px; font-size: 0.95rem; line-height: 1.4; min-height: 52px; max-height: 45vh; overflow-y: auto; font-family: inherit; outline: none; color: var(--color-text); }
 .pending-file-tag { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(59,130,246,0.08); font-size: 0.78rem; color: var(--color-primary); }
 .pending-file-tag button { background: none; border: none; cursor: pointer; color: var(--color-danger); padding: 0 4px; }
 
