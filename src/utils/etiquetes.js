@@ -110,6 +110,13 @@ export const ESTATS_INCIDENCIA = [
   { codi: 'descartada', nom: 'Descartada', oberta: false },
 ]
 
+// Urgència de les incidències (incidencies.urgencia), de més a menys. Només la veu qui les gestiona.
+export const URGENCIES_INCIDENCIA = [
+  { codi: 'urgent', nom: 'Urgent', icona: '🔴' },
+  { codi: 'normal', nom: 'Normal', icona: '🟠' },
+  { codi: 'baixa', nom: 'Pot esperar', icona: '⚪' },
+]
+
 export function etiqueta(tipus, codi) {
   if (codi === null || codi === undefined || codi === '') return '—'
   return MAPES[tipus]?.[codi] ?? String(codi).replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())

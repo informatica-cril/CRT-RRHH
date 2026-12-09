@@ -473,6 +473,8 @@ Route::prefix('v1')->group(function () {
         Route::post('incidencies/{incidencia}/reobre', [\App\Http\Controllers\Api\IncidenciaController::class, 'reobre']);
         Route::post('incidencies/{incidencia}/redirigeix', [\App\Http\Controllers\Api\IncidenciaController::class, 'redirigeix']);
         Route::post('incidencies/{incidencia}/estat', [\App\Http\Controllers\Api\IncidenciaController::class, 'estat']);
+        Route::post('incidencies/{incidencia}/urgencia', [\App\Http\Controllers\Api\IncidenciaController::class, 'urgencia']);
+        Route::post('incidencies/massiu', [\App\Http\Controllers\Api\IncidenciaController::class, 'massiu']);
         // Notificacions de l'app (alertes, respostes d'incidències, incidències noves): una sola crida.
         Route::get('notificacions', [\App\Http\Controllers\Api\NotificacionsController::class, 'index']);
         Route::get('safata/resum', [\App\Http\Controllers\Api\SafataController::class, 'resum'])->middleware('role:admin,coordinator,hr');
