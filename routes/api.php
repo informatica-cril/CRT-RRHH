@@ -747,6 +747,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/search', [App\Http\Controllers\Api\ChatController::class, 'searchMessages'])->middleware('role:admin,coordinator');
             Route::get('/conversations/{convId}/messages', [App\Http\Controllers\Api\ChatController::class, 'getMessages']);
             Route::post('/messages', [App\Http\Controllers\Api\ChatController::class, 'addMessage']);
+            Route::post('/messages/{id}/confirma', [App\Http\Controllers\Api\ChatController::class, 'confirmaLectura']);
+            Route::get('/messages/{id}/confirmacions', [App\Http\Controllers\Api\ChatController::class, 'confirmacions']);
             Route::get('/conversations/{convId}/unread/{userId}', [App\Http\Controllers\Api\ChatController::class, 'getUnreadCount']);
             Route::get('/conversations/{convId}/last-message', [App\Http\Controllers\Api\ChatController::class, 'getLastMessage']);
             Route::post('/conversations/{convId}/read', [App\Http\Controllers\Api\ChatController::class, 'markMessagesRead']);

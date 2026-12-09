@@ -137,6 +137,14 @@
                   </div>
                   <span class="msg-text" v-html="formatText(msg.content)"></span>
                   <span class="msg-time">{{ formatMsgTime(msg.created_at) }}</span>
+                  <!-- Confirmar lectura: qui rep prem «Ho he llegit»; qui envia veu quants ho han fet -->
+                  <div v-if="msg.demana_confirmacio" class="msg-conf">
+                    <template v-if="msg.sender_id === authStore.userId || authStore.isAdmin">
+                      <button type="button" class="msg-conf-btn" @click="obreConfirmacions(msg)">👁 {{ msg.confirmacions || 0 }} de {{ msg.confirmacions_total || 0 }} han confirmat</button>
+                    </template>
+                    <span v-if="msg.sender_id !== authStore.userId && msg.confirmat_per_mi" class="msg-conf-ok">✓ Lectura confirmada</span>
+                    <button v-else-if="msg.sender_id !== authStore.userId" type="button" class="msg-conf-btn msg-conf-fer" @click="confirmaLectura(msg)">✓ Ho he llegit</button>
+                  </div>
                 </div>
               </div>
             </template>
@@ -165,6 +173,7 @@
               <button @click="pendingFile = null">✕</button>
             </div>
             <FrasesRapides class="chat-frases" clau="xat" v-model="newMessage" />
+            <label class="chat-conf-opt"><input type="checkbox" v-model="demanaConfirmacio" /> 📌 Demana que confirmin la lectura</label>
             <textarea
               ref="caixaText"
               v-model="newMessage"
@@ -194,6 +203,19 @@
     </div>
 
     <!-- New Conversation Modal -->
+    <div v-if="detallConf" class="modal-overlay" @click.self="detallConf = null">
+      <div class="modal" style="max-width:460px;">
+        <div class="modal-header"><h3 class="modal-title">👁 Confirmacions de lectura</h3><button class="icon-btn" @click="detallConf = null">✕</button></div>
+        <p class="text-small text-muted" style="margin:0 0 10px;">«{{ (detallConf.msg.content || '').slice(0, 80) }}{{ (detallConf.msg.content || '').length > 80 ? '…' : '' }}»</p>
+        <h4 style="margin:6px 0;">✅ Han confirmat ({{ detallConf.confirmats.length }})</h4>
+        <div v-if="!detallConf.confirmats.length" class="text-small text-muted">Encara ningú.</div>
+        <div v-for="p in detallConf.confirmats" :key="p.id" class="text-small">{{ p.name }} <span class="text-muted">· {{ formatMsgTime(p.quan) }}</span></div>
+        <h4 style="margin:14px 0 6px;">⏳ Falten ({{ detallConf.pendents.length }})</h4>
+        <div v-if="!detallConf.pendents.length" class="text-small text-muted">Tothom ho ha llegit.</div>
+        <div v-for="p in detallConf.pendents" :key="p.id" class="text-small">{{ p.name }}</div>
+      </div>
+    </div>
+
     <div v-if="showNewConvModal" class="modal-overlay" @click.self="showNewConvModal = false">
       <div class="modal" style="max-width:450px;">
         <div class="modal-header"><h3 class="modal-title">✨ Nova Conversa</h3><button class="icon-btn" @click="showNewConvModal = false">✕</button></div>
@@ -264,6 +286,8 @@ const searchQuery = ref('')
 const activeConversation = ref(null)
 const activeMessages = ref([])
 const newMessage = ref('')
+const demanaConfirmacio = ref(false)
+const detallConf = ref(null)   // { msg, confirmats, pendents }
 // La caixa creix amb el text (fins a uns 45% de la pantalla) perquè es vegi tot el que s'escriu.
 const caixaText = ref(null)
 function ajustaAlcada() {
@@ -517,12 +541,20 @@ async function sendMessage() {
   try {
     await db.addChatMessage({
       conversation_id: activeConversation.value.id, sender_id: authStore.userId, content,
+      demana_confirmacio: demanaConfirmacio.value,
       type: pendingFile.value?.type || 'text', file_data: pendingFile.value?.data || null, file_name: pendingFile.value?.name || null
     })
-    newMessage.value = ''; pendingFile.value = null
+    newMessage.value = ''; pendingFile.value = null; demanaConfirmacio.value = false
     await loadMessages()
     lastMessages.value[activeConversation.value.id] = activeMessages.value[activeMessages.value.length - 1]
   } catch (e) { console.error(e) }
+}
+
+async function confirmaLectura(msg) {
+  try { await db.confirmaLecturaXat(msg.id); msg.confirmat_per_mi = true } catch (e) { alert('No s\'ha pogut confirmar. Torna-ho a provar.') }
+}
+async function obreConfirmacions(msg) {
+  try { detallConf.value = { msg, ...(await db.getConfirmacionsXat(msg.id)) } } catch (e) { alert('No s\'ha pogut carregar.') }
 }
 
 function addEmoji(emoji) { newMessage.value += emoji }
@@ -671,6 +703,12 @@ async function createConversation() {
 .msg-bubble { padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--color-bg-secondary); font-size: 0.9rem; line-height: 1.5; word-break: break-word; position: relative; }
 .msg-bubble.mine { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border-radius: 18px 18px 6px 18px; }
 .msg-text { margin-right: 40px; white-space: pre-wrap; }
+.msg-conf { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.msg-conf-btn { border: 1px solid currentColor; background: rgba(255,255,255,.15); color: inherit; border-radius: 999px; padding: 4px 12px; font-size: .78rem; cursor: pointer; }
+.msg-bubble:not(.mine) .msg-conf-btn { background: var(--color-bg-card, #fff); color: var(--color-primary); }
+.msg-conf-fer { font-weight: 700; background: #16a34a !important; color: #fff !important; border-color: #16a34a; padding: 6px 16px; font-size: .85rem; }
+.msg-conf-ok { font-size: .8rem; font-weight: 600; color: #16a34a; }
+.chat-conf-opt { display: flex; align-items: center; gap: 6px; padding: 4px 14px 0; font-size: .78rem; color: var(--color-text-secondary); cursor: pointer; }
 .msg-time { position: absolute; bottom: 4px; right: 10px; font-size: 0.6rem; opacity: 0.6; }
 .msg-image img { max-width: 100%; max-height: 280px; border-radius: 12px; cursor: pointer; display: block; margin-bottom: 4px; }
 .msg-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.06); margin-bottom: 4px; font-size: 0.85rem; }
