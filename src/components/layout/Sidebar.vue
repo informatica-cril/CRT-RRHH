@@ -21,6 +21,12 @@
           <span v-if="totalSafata > 0" class="nav-badge" :title="totalSafata + ' coses esperen una decisió'">{{ totalSafata }}</span>
         </router-link>
       </li>
+      <li v-if="authStore.isAdmin">
+        <router-link to="/worker/chat" :class="{ active: $route.name === 'worker-chat' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Missatges</span>
+        </router-link>
+      </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
         <router-link to="/canvis" :class="{ active: $route.name === 'canvis' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
