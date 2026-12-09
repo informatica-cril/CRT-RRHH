@@ -30,7 +30,7 @@ final class AplicaCanvi
         }
         $h = $u->workSchedule;
 
-        return ['zona' => $zona, 'horari' => $h ? ['work_schedule_id' => $h->id, 'nom' => $h->name] : null];
+        return ['zona' => $zona, 'horari' => $h ? ['work_schedule_id' => $h->id, 'nom' => $h->name, 'days' => array_values(array_filter(\App\Models\WorkSchedule::normalizeDays($h->days), fn ($d) => $d['active']))] : null];
     }
 
     /** Tipus de zona que té sentit per a la persona (CP a Barcelona, MUNICIPALITY al Vallès); null si no en té. */
@@ -80,6 +80,20 @@ final class AplicaCanvi
                 $u->forceFill(['postal_code_assigned' => $valors[0]])->save();
             }
         });
+    }
+
+    /** L'horari escrit per la persona: si ja hi ha una plantilla igual es fa servir aquella; si no, se'n crea una. */
+    public static function horariDeDies(array $proposta, User $u): int
+    {
+        if (isset($proposta['work_schedule_id'])) return (int) $proposta['work_schedule_id'];
+        $dies = WorkSchedule::normalizeDays($proposta['days'] ?? []);
+        $sig = WorkSchedule::signatura($dies);
+        $igual = WorkSchedule::orderBy('id')->get()->first(fn ($h) => WorkSchedule::signatura($h->days, $h->rotacio) === $sig);
+
+        return $igual?->id ?? WorkSchedule::create([
+            'name' => WorkSchedule::nomAutomatic($dies) ?: 'Sense horari', 'days' => $dies,
+            'total_hours_weekly' => round(WorkSchedule::minutsSetmanals($dies) / 60, 2),
+        ])->id;
     }
 
     public static function horari(User $u, int $horariId, Request $request): void

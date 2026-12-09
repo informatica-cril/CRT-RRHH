@@ -67,7 +67,7 @@ class CanviSollicitudTest extends TestCase
         $p->update(['work_schedule_id' => $h1->id]);
 
         Sanctum::actingAs($p);
-        $id = $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'work_schedule_id' => $h2->id])->assertCreated()->json('id');
+        $id = $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'days' => [['day' => 1, 'start' => '14:00', 'end' => '20:00']]])->assertCreated()->json('id');
 
         Sanctum::actingAs($this->persona('admin'));
         $this->postJson("/api/v1/canvis/{$id}/rebutja", [])->assertStatus(422);   // el motiu és obligatori
@@ -85,12 +85,12 @@ class CanviSollicitudTest extends TestCase
         $p->update(['work_schedule_id' => $h1->id]);
 
         Sanctum::actingAs($p);
-        $id = $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'work_schedule_id' => $h2->id])->assertCreated()->json('id');
+        $id = $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'days' => [['day' => 1, 'start' => '14:00', 'end' => '20:00']]])->assertCreated()->json('id');
 
         Sanctum::actingAs($this->persona('hr'));
         $this->postJson("/api/v1/canvis/{$id}/accepta")->assertOk();
 
-        $this->assertSame($h2->id, $p->fresh()->work_schedule_id);
+        $this->assertSame($h2->id, $p->fresh()->work_schedule_id);   // ja existia una plantilla igual: es reutilitza
         $this->assertSame(1, \App\Models\HorariHistoric::where('user_id', $p->id)->count());   // els dies passats conserven el de matí
     }
 
@@ -102,9 +102,9 @@ class CanviSollicitudTest extends TestCase
         $p->update(['work_schedule_id' => $h1->id]);
 
         Sanctum::actingAs($p);
-        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Mateix horari que tinc', 'work_schedule_id' => $h1->id])->assertStatus(422);
-        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'work_schedule_id' => $h2->id])->assertCreated();
-        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Una altra vegada el de tarda', 'work_schedule_id' => $h2->id])->assertStatus(422);
+        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Mateix horari que tinc', 'days' => [['day' => 1, 'start' => '09:00', 'end' => '17:00']]])->assertStatus(422);
+        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Necessito el torn de tarda', 'days' => [['day' => 1, 'start' => '14:00', 'end' => '20:00']]])->assertCreated();
+        $this->postJson('/api/v1/canvis', ['tipus' => 'horari', 'motiu' => 'Una altra vegada el de tarda', 'days' => [['day' => 1, 'start' => '14:00', 'end' => '20:00']]])->assertStatus(422);
     }
 
     public function test_el_motiu_es_obligatori_i_es_pot_cancel_lar(): void

@@ -55,7 +55,11 @@ class CanviSollicitudController extends Controller
             'postal_codes.*' => 'string|regex:/^\d{5}$/',
             'municipalities' => [Rule::requiredIf($ambZona && $tipusZona === 'MUNICIPALITY'), 'nullable', 'array', 'max:60'],
             'municipalities.*' => 'string|max:60',
-            'work_schedule_id' => [Rule::requiredIf($request->input('tipus') === 'horari'), 'nullable', 'integer', 'exists:work_schedules,id'],
+            // Horari escrit per la persona: un tram per dia (0=Dg..6=Ds).
+            'days' => [Rule::requiredIf($request->input('tipus') === 'horari'), 'nullable', 'array', 'min:1', 'max:7'],
+            'days.*.day' => 'required|integer|between:0,6',
+            'days.*.start' => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'days.*.end' => ['required', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
         ]);
         abort_if(CanviSollicitud::where('user_id', $u->id)->where('tipus', $data['tipus'])->where('estat', 'pendent')->exists(),
             422, 'Ja tens una proposta d\'aquest tipus pendent. Cancel·la-la o espera la resposta.');
@@ -72,8 +76,14 @@ class CanviSollicitudController extends Controller
             abort_if($actual === $valors, 422, 'És la zona que ja tens.');
             $efecte = $data['data_efecte'] ?? now('Europe/Madrid')->toDateString();
         } else {
-            $proposta = ['work_schedule_id' => (int) $data['work_schedule_id']];
-            abort_if((int) $u->work_schedule_id === $proposta['work_schedule_id'], 422, 'És l\'horari que ja tens.');
+            $dies = [];
+            foreach ($data['days'] as $d) {
+                $dies[(int) $d['day']] = ['day' => (int) $d['day'], 'active' => true, 'start' => substr(sprintf('%02d:%s', (int) $d['start'], substr($d['start'], -2)), 0, 5), 'end' => substr(sprintf('%02d:%s', (int) $d['end'], substr($d['end'], -2)), 0, 5)];
+            }
+            foreach ($dies as $d) abort_if($d['end'] <= $d['start'], 422, 'L\'hora de sortida ha de ser després de l\'entrada.');
+            $dies = array_values($dies);
+            $proposta = ['days' => $dies];
+            abort_if(WorkSchedule::signatura($dies) === WorkSchedule::signatura($u->workSchedule?->days ?? []), 422, 'És l\'horari que ja tens.');
             $efecte = null;   // s'aplica quan s'accepta
         }
 
@@ -117,7 +127,7 @@ class CanviSollicitudController extends Controller
                 $des = $sollicitud->data_efecte?->toDateString() ?: $avui;
                 AplicaCanvi::zona($persona, $sollicitud->proposta, max($des, $avui));
             } else {
-                AplicaCanvi::horari($persona, (int) $sollicitud->proposta['work_schedule_id'], $request);
+                AplicaCanvi::horari($persona, AplicaCanvi::horariDeDies($sollicitud->proposta, $persona), $request);
             }
             $sollicitud->update(['estat' => 'acceptada', 'resolta_per' => $request->user()->id, 'resolta_at' => now(), 'resposta' => $data['nota'] ?? null]);
             AuditLog::create(['user_id' => $request->user()->id, 'action' => 'CANVI_ACCEPTAT', 'entity_type' => 'user', 'entity_id' => $persona->id,
@@ -142,7 +152,8 @@ class CanviSollicitudController extends Controller
     private function amb(CanviSollicitud $s): CanviSollicitud
     {
         if ($s->tipus === 'horari') {
-            $s->setAttribute('proposta_nom', WorkSchedule::find($s->proposta['work_schedule_id'] ?? 0)?->name);
+            $p = $s->proposta;
+            $s->setAttribute('proposta_nom', isset($p['days']) ? WorkSchedule::nomAutomatic($p['days']) : WorkSchedule::find($p['work_schedule_id'] ?? 0)?->name);
         }
 
         return $s;

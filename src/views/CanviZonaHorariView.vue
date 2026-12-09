@@ -63,12 +63,19 @@
         <template v-else>
           <p v-if="pendentDe('horari')" class="cz-avis">Ja tens una proposta d'horari esperant resposta. Cancel·la-la a sota si en vols enviar una altra.</p>
           <template v-else>
-            <label class="form-label" for="cz-hor">Quin horari vols?</label>
-            <select id="cz-hor" v-model="horariId" class="form-input">
-              <option value="">Tria un horari…</option>
-              <option v-for="h in horarisTriables" :key="h.id" :value="h.id">{{ h.name }}</option>
-            </select>
-            <p class="text-small text-muted">L'horari es canvia quan RRHH accepti la proposta.</p>
+            <label class="form-label">Quin horari vols? Marca els dies que treballaràs i posa l'hora d'entrada i de sortida.</label>
+            <div class="cz-dies">
+              <div v-for="d in dies" :key="d.day" class="cz-dia" :class="{ off: !d.on }">
+                <label class="cz-dia-nom"><input type="checkbox" v-model="d.on" /> {{ d.nom }}</label>
+                <template v-if="d.on">
+                  <input v-model="d.start" type="time" class="form-input cz-hora" :aria-label="'Entrada ' + d.nom" />
+                  <span>a</span>
+                  <input v-model="d.end" type="time" class="form-input cz-hora" :aria-label="'Sortida ' + d.nom" />
+                </template>
+                <span v-else class="text-small text-muted">No treballo</span>
+              </div>
+            </div>
+            <p class="text-small text-muted">Total: <b>{{ totalHores }}</b>. L'horari es canvia quan RRHH accepti la proposta.</p>
           </template>
         </template>
 
@@ -110,12 +117,19 @@ import { textCps } from '../utils/resumCps'
 
 const carregant = ref(true)
 const dades = ref({ pot_proposar: false, sollicituds: [] })
-const horaris = ref([])
 const tipus = ref('zona')
 const cps = ref([])
 const munis = ref([])
 const cerca = ref('')
-const horariId = ref('')
+// Horari escrit a mà: un tram per dia (de dilluns a diumenge).
+const dies = ref([[1, 'Dilluns'], [2, 'Dimarts'], [3, 'Dimecres'], [4, 'Dijous'], [5, 'Divendres'], [6, 'Dissabte'], [0, 'Diumenge']]
+  .map(([day, nom]) => ({ day, nom, on: false, start: '08:00', end: '14:00' })))
+const diesTriats = computed(() => dies.value.filter(d => d.on))
+const minuts = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5))
+const totalHores = computed(() => {
+  const m = diesTriats.value.reduce((t, d) => t + Math.max(0, minuts(d.end || '00:00') - minuts(d.start || '00:00')), 0)
+  return `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'min' : ''} a la setmana`
+})
 const des = ref('')
 const motiu = ref('')
 const enviant = ref(false)
@@ -135,11 +149,10 @@ const textZonaActual = computed(() => {
   if (!z) return '—'
   return z.postal_codes ? textCps(z.postal_codes) : (z.municipalities || []).map(nomMuni).join(', ')
 })
-const horarisTriables = computed(() => horaris.value.filter(h => h.id !== dades.value.ara?.horari?.work_schedule_id))
 const pendentDe = (t) => (dades.value.sollicituds || []).some(s => s.tipus === t && s.estat === 'pendent')
 const pots = computed(() => {
   if (motiu.value.trim().length < 10) return false
-  if (tipus.value === 'horari') return !!horariId.value
+  if (tipus.value === 'horari') return diesTriats.value.length > 0 && diesTriats.value.every(d => d.start && d.end && d.end > d.start)
   return dades.value.tipus_zona === 'CP' ? cps.value.length > 0 : munis.value.length > 0
 })
 const nomEstat = (e) => ({ pendent: 'Esperant resposta', acceptada: 'Acceptada', rebutjada: 'Rebutjada', 'cancel·lada': 'Cancel·lada' }[e] || e)
@@ -158,7 +171,11 @@ async function carrega() {
   try {
     dades.value = await api.get('/v1/canvis/meves')
     if (dades.value.pot_proposar) {
-      horaris.value = await api.get('/v1/work-schedules')
+      // L'horari actual surt ja escrit: només cal tocar el que canvia.
+      for (const d of dades.value.ara?.horari?.days || []) {
+        const f = dies.value.find(x => x.day === d.day)
+        if (f) Object.assign(f, { on: true, start: d.start, end: d.end })
+      }
       // Es comença des de la zona actual: només cal tocar el que canvia.
       cps.value = [...(dades.value.ara?.zona?.postal_codes || [])]
       munis.value = [...(dades.value.ara?.zona?.municipalities || [])]
@@ -173,14 +190,14 @@ async function envia() {
   enviant.value = true
   try {
     const cos = { tipus: tipus.value, motiu: motiu.value.trim() }
-    if (tipus.value === 'horari') cos.work_schedule_id = Number(horariId.value)
+    if (tipus.value === 'horari') cos.days = diesTriats.value.map(d => ({ day: d.day, start: d.start, end: d.end }))
     else {
       if (dades.value.tipus_zona === 'CP') cos.postal_codes = cps.value
       else cos.municipalities = munis.value
       if (des.value) cos.data_efecte = des.value
     }
     await api.post('/v1/canvis', cos)
-    motiu.value = ''; horariId.value = ''; des.value = ''
+    motiu.value = ''; des.value = ''
     enviada.value = true
     await carrega()
   } catch (e) { error.value = e?.message || "No s'ha pogut enviar la proposta." }
@@ -199,7 +216,12 @@ onMounted(carrega)
 </script>
 
 <style scoped>
-.cz { max-width: 820px; }
+.cz { max-width: 780px; margin: 0 auto; padding: 0 16px; }
+.cz-dies { display: flex; flex-direction: column; gap: 6px; }
+.cz-dia { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 10px; flex-wrap: wrap; }
+.cz-dia.off { background: var(--color-bg); }
+.cz-dia-nom { width: 120px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.cz-hora { width: auto; }
 .cz-buit { padding: 28px; text-align: center; color: var(--color-text-secondary); }
 .cz-ara { display: flex; gap: 28px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 14px; }
 .cz-etq { display: block; font-size: .78rem; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .04em; }
