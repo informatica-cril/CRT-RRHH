@@ -9,6 +9,10 @@
             🛠️ Eines <span class="eines-fletxa" :class="{ oberta: einesObertes }">▾</span>
           </button>
           <div v-if="einesObertes" class="eines-menu" role="menu">
+            <button class="eines-opcio" role="menuitem" @click="obreEina(exporta)">
+              <span class="eines-icona">📤</span>
+              <span><strong>Exportar a Excel</strong><small>{{ seleccionats.length ? `Les ${seleccionats.length} persones seleccionades` : `Les ${filteredWorkers.length} persones que es mostren` }}</small></span>
+            </button>
             <button class="eines-opcio" role="menuitem" @click="obreEina(() => showCsvModal = true)">
               <span class="eines-icona">📥</span>
               <span><strong>Importar CSV</strong><small>Donar d'alta persones des d'un fitxer</small></span>
@@ -73,6 +77,7 @@
       <button class="btn btn-sm btn-success" :disabled="aplicant" @click="aplicaSeleccio('estat', true)">✓ Activar</button>
       <button class="btn btn-sm btn-danger" :disabled="aplicant" @click="aplicaSeleccio('estat', false)">Desactivar</button>
       <span class="tr-sep"></span>
+      <button class="btn btn-sm btn-outline" @click="exporta">📤 Exportar</button>
       <button class="btn btn-sm btn-outline" :disabled="aplicant" @click="aplicaSeleccio('acces', false)" title="Segueixen actives a la plantilla, però no poden entrar a l'app">🚫 Treure accés a l'app</button>
       <button class="btn btn-sm btn-outline" :disabled="aplicant" @click="aplicaSeleccio('acces', true)">🔓 Tornar accés</button>
       <button class="btn btn-sm btn-outline tr-buida" :disabled="aplicant" @click="seleccionats = []">Treure selecció</button>
@@ -1068,7 +1073,8 @@ import { auditLog } from '../services/audit'
 import { useAuthStore } from '../stores/auth'
 import { i18n } from '../i18n'
 import { getPostalCodeList, BARCELONA_POSTAL_CODES, getMunicipalityList, VALLES_MUNICIPALITIES } from '../services/geolocation'
-import { resumCps } from '../utils/resumCps'
+import { resumCps, textCps } from '../utils/resumCps'
+import { csvTreballadors } from '../utils/exportaTreballadors'
 import { reavaluaZonaPersona, textReavaluats } from '../utils/reavaluaZona'
 import CalendarPdfViewer from '../components/CalendarPdfViewer.vue'
 import RevisarNomsModal from '../components/RevisarNomsModal.vue'
@@ -1397,6 +1403,38 @@ async function aplicaSeleccio(tipus, valor) {
   } finally {
     aplicant.value = false
   }
+}
+
+// ── Exportació: les persones seleccionades o, si no n'hi ha cap, les que es mostren ──
+function zonaText(u) {
+  const d = extraData.value[u.id] || {}
+  if (u.work_type === 'DOMICILIARIA') {
+    return textCps(d.cpAssignment?.postal_codes)
+  }
+  if (u.work_type === 'DOMICILIARIA_VALLES') return (d.muniAssignment?.municipalities || []).map(getMuniName).join(', ')
+  return [...(d.centers || []), ...(d.points || [])].map(x => x.name).join(', ')
+}
+function exporta() {
+  const triats = new Set(seleccionats.value)
+  const persones = triats.size
+    ? workers.value.filter(u => triats.has(u.id)).sort((a, b) => a.name.localeCompare(b.name, 'ca'))
+    : filteredWorkers.value
+  if (!persones.length) { alert('No hi ha cap persona per exportar.'); return }
+  const csv = csvTreballadors(persones.map(u => ({
+    name: u.name,
+    perfil: u.job_profile || 'Fisioterapeuta',
+    ambit: workTypeLabel(u.work_type),
+    zona: zonaText(u),
+    email: u.email,
+    horari: getScheduleName(u.work_schedule_id),
+  })))
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `treballadors_${new Date().toLocaleDateString('sv-SE')}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  auditLog(authStore.userId, 'EXPORT_USERS', 'user', null, `Exportades ${persones.length} persones (nom, perfil, zona, correu i horari)`)
 }
 
 const showRevisarNoms = ref(false)
