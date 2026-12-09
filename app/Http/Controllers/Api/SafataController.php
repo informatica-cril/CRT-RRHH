@@ -55,6 +55,8 @@ class SafataController extends Controller
                 'n' => UserController::senseHorari()->count()];
             $cues[] = ['clau' => 'incidencies', 'titol' => 'Incidències per atendre', 'icona' => '🛎️', 'urgencia' => 'mitjana', 'enllac' => '/incidencies',
                 'n' => \App\Models\Incidencia::peraAtendre(IncidenciaController::destinatarisDe($request->user()))->count()];
+            $cues[] = ['clau' => 'canvis', 'titol' => 'Propostes de canvi de zona o horari', 'icona' => '🔁', 'urgencia' => 'mitjana', 'enllac' => '/canvis',
+                'n' => \App\Models\CanviSollicitud::where('estat', 'pendent')->count()];
             $cues[] = ['clau' => 'horesextra', 'titol' => "Hores fora d'horari per autoritzar", 'icona' => '⏰', 'urgencia' => 'mitjana', 'enllac' => '/auth-codes',
                 'n' => \App\Models\OvertimeRequest::where('status', 'pending')->count()];
         }

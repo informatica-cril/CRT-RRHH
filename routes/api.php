@@ -473,6 +473,14 @@ Route::prefix('v1')->group(function () {
         Route::post('incidencies/{incidencia}/reobre', [\App\Http\Controllers\Api\IncidenciaController::class, 'reobre']);
         Route::post('incidencies/{incidencia}/redirigeix', [\App\Http\Controllers\Api\IncidenciaController::class, 'redirigeix']);
         Route::post('incidencies/{incidencia}/estat', [\App\Http\Controllers\Api\IncidenciaController::class, 'estat']);
+        // Propostes de canvi de zona o d'horari (domiciliària): les fa la persona; RRHH i Superior les resolen.
+        Route::get('canvis/meves', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'meves']);
+        Route::post('canvis/meves/vistes', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'vistes']);
+        Route::post('canvis', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'store'])->middleware('throttle:10,60');
+        Route::post('canvis/{sollicitud}/cancela', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'cancela']);
+        Route::get('canvis', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'index'])->middleware('role:admin,hr');
+        Route::post('canvis/{sollicitud}/accepta', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'accepta'])->middleware('role:admin,hr');
+        Route::post('canvis/{sollicitud}/rebutja', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'rebutja'])->middleware('role:admin,hr');
         Route::post('incidencies/{incidencia}/urgencia', [\App\Http\Controllers\Api\IncidenciaController::class, 'urgencia']);
         Route::post('incidencies/massiu', [\App\Http\Controllers\Api\IncidenciaController::class, 'massiu']);
         // Notificacions de l'app (alertes, respostes d'incidències, incidències noves): una sola crida.

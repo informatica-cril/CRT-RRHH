@@ -22,6 +22,13 @@
         </router-link>
       </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/canvis" :class="{ active: $route.name === 'canvis' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Canvis de zona o horari</span>
+          <span v-if="canvisPendents > 0" class="nav-badge">{{ canvisPendents }}</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
         <router-link to="/incidencies" :class="{ active: $route.name === 'incidencies' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span>Incidències</span>
@@ -300,6 +307,7 @@ async function handleLogout() {
 
 const pendingCount = ref(0)
 const incidenciesObertes = ref(0)
+const canvisPendents = ref(0)
 const totalSafata = ref(0)
 const absenciesPendents = ref(0)
 const excedenciesPendents = ref(0)
@@ -320,6 +328,7 @@ async function fetchCounts() {
     // Fitxatges: els que es poden revisar (amb sortida). Safata: tot el que espera una decisió.
     pendingCount.value = n('fitxatges')
     incidenciesObertes.value = n('incidencies')
+    canvisPendents.value = n('canvis')
     absenciesPendents.value = n('absencies')
     excedenciesPendents.value = n('excedencies')
     horesPerAutoritzar.value = n('horesextra')

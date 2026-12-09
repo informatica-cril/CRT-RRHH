@@ -49,6 +49,7 @@ const TREBALLADOR = [
   { nom: 'Les meves nòmines', ruta: '/worker/payrolls', icona: '💶', claus: 'nominas sou sueldo' },
   { nom: 'Missatges', ruta: '/worker/chat', icona: '💬', claus: 'chat missatges mensajes' },
   { nom: 'El meu rendiment', ruta: '/worker/rendiment', icona: '📈', claus: 'rendimiento' },
+  { nom: 'Canvi de zona o horari', ruta: '/worker/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuesta codi postal' },
   { nom: 'Tinc un problema', ruta: '/worker/incidencia', icona: '🛎️', claus: 'incidencia problema error ajuda queixa' },
   { nom: 'Normes i informació', ruta: '/worker/compliance', icona: '✅', claus: 'politicas informacion' },
   { nom: 'Configuració', ruta: '/worker/settings', icona: '⚙️', claus: 'ajustos configuracion contrasenya' },

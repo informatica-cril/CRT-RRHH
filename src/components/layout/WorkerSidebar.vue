@@ -84,6 +84,12 @@
           <span v-if="pendingDocsCount > 0" class="nav-badge">{{ pendingDocsCount }}</span>
         </router-link>
       </li>
+      <li v-if="potCanviar">
+        <router-link to="/worker/canvis" :class="{ active: $route.name === 'worker-canvis' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Canvi de zona o horari</span>
+        </router-link>
+      </li>
       <li>
         <router-link to="/worker/biblioteca" :class="{ active: $route.name === 'worker-biblioteca' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -168,6 +174,8 @@ import api from '../../services/apiClient'
 import { i18n } from '../../i18n'
 
 const authStore = useAuthStore()
+// Només la domiciliària pot proposar canvis de zona o d'horari.
+const potCanviar = computed(() => ['DOMICILIARIA', 'DOMICILIARIA_VALLES'].includes(authStore.user?.work_type))
 const router = useRouter()
 const t = (key) => i18n.t(key)
 

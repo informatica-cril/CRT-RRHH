@@ -12,6 +12,12 @@ export const FRASES = {
     'Les hores no quadren amb el registre del servei.',
     "L'hora d'entrada o de sortida està mal fitxada.",
   ],
+  rebuig_canvi: [
+    'Ara mateix no podem cobrir aquesta zona.',
+    "Aquest horari no encaixa amb els serveis assignats.",
+    'Cal parlar-ne abans amb coordinació.',
+    'Aquest canvi no és possible fins a final de mes.',
+  ],
   rebuig_tram: [
     'Temps fora de zona sense justificació.',
     'Temps fora d\'horari no autoritzat.',

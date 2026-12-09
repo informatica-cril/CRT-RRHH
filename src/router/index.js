@@ -339,6 +339,19 @@ const routes = [
     meta: { requiresAuth: true, requiresWorker: true }
   },
   {
+    // Canvi de zona o d'horari: la persona de domiciliària el proposa; RRHH i Superior l'accepten o el rebutgen a /canvis
+    path: '/worker/canvis',
+    name: 'worker-canvis',
+    component: () => import('../views/CanviZonaHorariView.vue'),
+    meta: { requiresAuth: true, requiresWorker: true }
+  },
+  {
+    path: '/canvis',
+    name: 'canvis',
+    component: () => import('../views/CanvisView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
     path: '/incidencies',
     name: 'incidencies',
     component: () => import('../views/IncidenciesView.vue'),

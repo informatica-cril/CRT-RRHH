@@ -78,6 +78,18 @@ class NotificacionsController extends Controller
             }
         }
 
+        // Resposta a una proposta de canvi de zona o horari que encara no ha vist.
+        foreach (\App\Models\CanviSollicitud::where('user_id', $u->id)->whereIn('estat', ['acceptada', 'rebutjada'])
+            ->whereNull('vist_treballador_at')->latest('resolta_at')->limit(5)->get() as $c) {
+            $quin = $c->tipus === 'zona' ? 'zona' : 'horari';
+            $items[] = [
+                'id' => "canvi-{$c->id}", 'tipus' => 'incidencia', 'nivell' => 'info',
+                'titol' => $c->estat === 'acceptada' ? "Canvi de {$quin} acceptat" : "Canvi de {$quin} rebutjat",
+                'text' => $c->estat === 'acceptada' ? "RRHH ha acceptat la teva proposta i ja està aplicada." : "RRHH no l'ha acceptat: tot continua igual.",
+                'enllac' => '/worker/canvis', 'accio' => 'Veure-ho',
+            ];
+        }
+
         $destinataris = IncidenciaController::destinatarisDe($u);
         if ($destinataris) {
             $noves = Incidencia::peraAtendre($destinataris);
