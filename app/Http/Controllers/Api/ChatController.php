@@ -159,11 +159,15 @@ class ChatController extends Controller
      * Contactes del xat: nom i perfil de la plantilla activa, per a tothom autenticat.
      * /v1/users és només de gestió (dades personals) i el treballador no veia cap nom ni destinatari.
      */
-    public function contactes()
+    public function contactes(Request $request)
     {
+        // La modalitat (domiciliària, ambulatòria…) només per a gestió: serveix per muntar grups en bloc.
+        $camps = ['id', 'name', 'job_profile', 'active'];
+        if (in_array($request->user()->role, ['admin', 'coordinator', 'hr'], true)) $camps[] = 'work_type';
+
         return response()->json(
             User::query()->where('active', true)->orderBy('name')
-                ->get(['id', 'name', 'job_profile', 'active'])
+                ->get($camps)
         );
     }
 
