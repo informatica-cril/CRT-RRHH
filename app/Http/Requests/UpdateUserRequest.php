@@ -23,7 +23,7 @@ class UpdateUserRequest extends FormRequest
             'email' => 'email|max:255|unique:users,email,' . $this->route('user')->id,
             'password' => 'nullable|string|min:6',
             'role' => 'in:admin,coordinator,worker,hr',
-            'work_type' => 'nullable|string|in:DOMICILIARIA,DOMICILIARIA_VALLES,AMBULATORIA',
+            'work_type' => 'nullable|string|in:DOMICILIARIA,DOMICILIARIA_VALLES,AMBULATORIA,DOMICILIARIA_AMBULATORIA',
             'job_profile' => 'nullable|string|max:255',
             'work_schedule_id' => 'nullable|exists:work_schedules,id',
             'active' => 'boolean',

@@ -135,8 +135,16 @@
                     <span class="msg-file-icon">📎</span>
                     <span>{{ msg.file_name }}</span>
                   </div>
-                  <span class="msg-text">{{ msg.content }}</span>
+                  <span class="msg-text" v-html="formatText(msg.content)"></span>
                   <span class="msg-time">{{ formatMsgTime(msg.created_at) }}</span>
+                  <!-- Confirmar lectura: qui rep prem «Ho he llegit»; qui envia veu quants ho han fet -->
+                  <div v-if="msg.demana_confirmacio" class="msg-conf">
+                    <template v-if="msg.sender_id === authStore.userId || authStore.isAdmin">
+                      <button type="button" class="msg-conf-btn" @click="obreConfirmacions(msg)">👁 {{ msg.confirmacions || 0 }} de {{ msg.confirmacions_total || 0 }} han confirmat</button>
+                    </template>
+                    <span v-if="msg.sender_id !== authStore.userId && msg.confirmat_per_mi" class="msg-conf-ok">✓ Lectura confirmada</span>
+                    <button v-else-if="msg.sender_id !== authStore.userId" type="button" class="msg-conf-btn msg-conf-fer" @click="confirmaLectura(msg)">✓ Ho he llegit</button>
+                  </div>
                 </div>
               </div>
             </template>
@@ -165,11 +173,14 @@
               <button @click="pendingFile = null">✕</button>
             </div>
             <FrasesRapides class="chat-frases" clau="xat" v-model="newMessage" />
-            <textarea 
-              v-model="newMessage" 
+            <label class="chat-conf-opt"><input type="checkbox" v-model="demanaConfirmacio" /> 📌 Demana que confirmin la lectura</label>
+            <textarea
+              ref="caixaText"
+              v-model="newMessage"
               @keydown.enter.exact.prevent="sendMessage"
-              placeholder="Escriu un missatge... 💬"
-              rows="1"
+              @input="ajustaAlcada"
+              placeholder="Escriu un missatge... (Enter envia · Maj+Enter fa un salt de línia)"
+              rows="2"
             ></textarea>
           </div>
           <button class="chat-send-btn" @click="sendMessage" :disabled="!newMessage.trim() && !pendingFile" :class="{ ready: newMessage.trim() || pendingFile }">
@@ -192,6 +203,19 @@
     </div>
 
     <!-- New Conversation Modal -->
+    <div v-if="detallConf" class="modal-overlay" @click.self="detallConf = null">
+      <div class="modal" style="max-width:460px;">
+        <div class="modal-header"><h3 class="modal-title">👁 Confirmacions de lectura</h3><button class="icon-btn" @click="detallConf = null">✕</button></div>
+        <p class="text-small text-muted" style="margin:0 0 10px;">«{{ (detallConf.msg.content || '').slice(0, 80) }}{{ (detallConf.msg.content || '').length > 80 ? '…' : '' }}»</p>
+        <h4 style="margin:6px 0;">✅ Han confirmat ({{ detallConf.confirmats.length }})</h4>
+        <div v-if="!detallConf.confirmats.length" class="text-small text-muted">Encara ningú.</div>
+        <div v-for="p in detallConf.confirmats" :key="p.id" class="text-small">{{ p.name }} <span class="text-muted">· {{ formatMsgTime(p.quan) }}</span></div>
+        <h4 style="margin:14px 0 6px;">⏳ Falten ({{ detallConf.pendents.length }})</h4>
+        <div v-if="!detallConf.pendents.length" class="text-small text-muted">Tothom ho ha llegit.</div>
+        <div v-for="p in detallConf.pendents" :key="p.id" class="text-small">{{ p.name }}</div>
+      </div>
+    </div>
+
     <div v-if="showNewConvModal" class="modal-overlay" @click.self="showNewConvModal = false">
       <div class="modal" style="max-width:450px;">
         <div class="modal-header"><h3 class="modal-title">✨ Nova Conversa</h3><button class="icon-btn" @click="showNewConvModal = false">✕</button></div>
@@ -211,12 +235,19 @@
           <input class="form-input" v-model="newConv.name" placeholder="p.ex. Equip Zona Nord 🏥" />
         </div>
         <div v-if="newConv.type === 'group'" class="form-group">
-          <label class="form-label">Membres</label>
+          <label class="form-label">Membres <span class="text-muted" style="font-weight:400;">({{ newConv.members.length }} triats)</span></label>
+          <div v-if="tePerfils" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'])">🏠 Tota la domiciliària</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA'])">Només Barcelona</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA_VALLES'])">Només Vallès</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'])">Ambulatòria</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="newConv.members = []">Treure tots</button>
+          </div>
           <div style="max-height:150px;overflow-y:auto;border:1px solid var(--color-border-light);border-radius:12px;padding:8px;">
             <label v-for="u in otherUsers" :key="u.id" style="display:flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer;font-size:0.85rem;border-radius:8px;" class="member-pick">
               <input type="checkbox" :value="u.id" v-model="newConv.members" style="width:16px;height:16px;" />
               <span class="status-dot-mini" :class="getUserPresenceClass(u.id)"></span>
-              {{ u.name }}
+              {{ u.name }}<small v-if="etiquetaModalitat(u)" class="text-muted"> · {{ etiquetaModalitat(u) }}</small>
             </label>
           </div>
         </div>
@@ -232,7 +263,7 @@
 <script setup>
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
-import { ref, computed, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { db } from '../services/db'
 import { useAuthStore } from '../stores/auth'
 import { auditLog } from '../services/audit'
@@ -255,6 +286,17 @@ const searchQuery = ref('')
 const activeConversation = ref(null)
 const activeMessages = ref([])
 const newMessage = ref('')
+const demanaConfirmacio = ref(false)
+const detallConf = ref(null)   // { msg, confirmats, pendents }
+// La caixa creix amb el text (fins a uns 45% de la pantalla) perquè es vegi tot el que s'escriu.
+const caixaText = ref(null)
+function ajustaAlcada() {
+  const t = caixaText.value
+  if (!t) return
+  t.style.height = 'auto'
+  t.style.height = Math.min(t.scrollHeight, Math.round(window.innerHeight * 0.45)) + 'px'
+}
+watch(newMessage, () => nextTick(ajustaAlcada))
 const pendingFile = ref(null)
 const messagesContainer = ref(null)
 const myStatus = ref('online')
@@ -431,9 +473,15 @@ function getUserName(id) {
 
 function getUnread(convId) { return unreadCounts.value[convId] || 0 }
 function getLastMsgTime(convId) { return lastMessages.value[convId]?.created_at }
+// Respecta els salts de línia (CSS pre-wrap) i deixa fer **negreta**. Primer s'escapa tot l'HTML: el text mai s'executa.
+function formatText(t) {
+  const net = String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return net.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+}
 function getLastMsgPreview(convId) {
   const msg = lastMessages.value[convId]
-  if (!msg) return '✨ Cap missatge'
+  // Sense missatges el servidor pot tornar un objecte buit: abans sortia «Desconegut:».
+  if (!msg || (!msg.id && !msg.content && !msg.file_name)) return '✨ Cap missatge'
   const sender = msg.sender_id === authStore.userId ? 'Tu' : getUserName(msg.sender_id).split(' ')[0]
   const text = msg.type === 'image' ? '📷 Imatge' : msg.type === 'file' ? `📎 ${msg.file_name}` : msg.content
   return `${sender}: ${text?.substring(0, 35) || ''}${text?.length > 35 ? '...' : ''}`
@@ -476,15 +524,30 @@ async function openConversation(conv) {
   activeConversation.value = conv
   newMessage.value = ''
   pendingFile.value = null
-  await loadMessages()
+  activeMessages.value = []
+  await loadMessages(true)
   await db.markMessagesRead(conv.id, authStore.userId)
   unreadCounts.value[conv.id] = 0
 }
 
-async function loadMessages() {
+// Només baixa al final quan toca: en obrir la conversa, en enviar, o si ja eres al final i en arriba un de nou.
+// Abans baixava cada 8 segons i, amb un missatge llarg, t'arrossegava mentre el llegies (sobretot al mòbil).
+// Si l'últim missatge és més alt que la pantalla, es mostra pel PRINCIPI, no pel final.
+async function loadMessages(forcar = false) {
   if (!activeConversation.value) return
+  const c = messagesContainer.value
+  const alFinal = !c || c.scrollHeight - c.scrollTop - c.clientHeight < 80
+  const abans = activeMessages.value.length
   activeMessages.value = await db.getChatMessages(activeConversation.value.id)
-  nextTick(() => { if (messagesContainer.value) messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight })
+  if (!forcar && !(alFinal && activeMessages.value.length > abans)) return
+  nextTick(() => {
+    const cont = messagesContainer.value
+    if (!cont) return
+    const files = cont.querySelectorAll('.chat-msg')
+    const ultim = files[files.length - 1]
+    if (ultim && ultim.offsetHeight > cont.clientHeight - 40) cont.scrollTop = ultim.offsetTop - cont.offsetTop - 12
+    else cont.scrollTop = cont.scrollHeight
+  })
 }
 
 async function sendMessage() {
@@ -493,12 +556,20 @@ async function sendMessage() {
   try {
     await db.addChatMessage({
       conversation_id: activeConversation.value.id, sender_id: authStore.userId, content,
+      demana_confirmacio: demanaConfirmacio.value,
       type: pendingFile.value?.type || 'text', file_data: pendingFile.value?.data || null, file_name: pendingFile.value?.name || null
     })
-    newMessage.value = ''; pendingFile.value = null
-    await loadMessages()
+    newMessage.value = ''; pendingFile.value = null; demanaConfirmacio.value = false
+    await loadMessages(true)
     lastMessages.value[activeConversation.value.id] = activeMessages.value[activeMessages.value.length - 1]
   } catch (e) { console.error(e) }
+}
+
+async function confirmaLectura(msg) {
+  try { await db.confirmaLecturaXat(msg.id); msg.confirmat_per_mi = true } catch (e) { alert('No s\'ha pogut confirmar. Torna-ho a provar.') }
+}
+async function obreConfirmacions(msg) {
+  try { detallConf.value = { msg, ...(await db.getConfirmacionsXat(msg.id)) } } catch (e) { alert('No s\'ha pogut carregar.') }
 }
 
 function addEmoji(emoji) { newMessage.value += emoji }
@@ -511,6 +582,16 @@ function onFileAttach(e) {
     pendingFile.value = { name: file.name, data: reader.result, type: file.type.startsWith('image/') ? 'image' : 'file' }
   }
   reader.readAsDataURL(file)
+}
+
+// Només la gestió rep la modalitat de cada persona; si no hi és, els botons no surten.
+const tePerfils = computed(() => users.value.some(u => u.work_type))
+const MODALITATS = { DOMICILIARIA: 'Domiciliària BCN', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria', DOMICILIARIA_AMBULATORIA: 'Domiciliària i Ambulatòria' }
+const etiquetaModalitat = (u) => MODALITATS[u.work_type] || ''
+// Marca (afegeix) tothom de les modalitats indicades, sense desmarcar els que ja hi eren.
+function triaGrup(tipus) {
+  const ids = otherUsers.value.filter(u => tipus.includes(u.work_type)).map(u => u.id)
+  newConv.members = [...new Set([...newConv.members, ...ids])]
 }
 
 async function createConversation() {
@@ -636,7 +717,13 @@ async function createConversation() {
 .msg-sender { font-size: 0.72rem; font-weight: 600; color: var(--color-text-secondary); margin-bottom: 2px; padding-left: 4px; }
 .msg-bubble { padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--color-bg-secondary); font-size: 0.9rem; line-height: 1.5; word-break: break-word; position: relative; }
 .msg-bubble.mine { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border-radius: 18px 18px 6px 18px; }
-.msg-text { margin-right: 40px; }
+.msg-text { margin-right: 40px; white-space: pre-wrap; }
+.msg-conf { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.msg-conf-btn { border: 1px solid currentColor; background: rgba(255,255,255,.15); color: inherit; border-radius: 999px; padding: 4px 12px; font-size: .78rem; cursor: pointer; }
+.msg-bubble:not(.mine) .msg-conf-btn { background: var(--color-bg-card, #fff); color: var(--color-primary); }
+.msg-conf-fer { font-weight: 700; background: #16a34a !important; color: #fff !important; border-color: #16a34a; padding: 6px 16px; font-size: .85rem; }
+.msg-conf-ok { font-size: .8rem; font-weight: 600; color: #16a34a; }
+.chat-conf-opt { display: flex; align-items: center; gap: 6px; padding: 4px 14px 0; font-size: .78rem; color: var(--color-text-secondary); cursor: pointer; }
 .msg-time { position: absolute; bottom: 4px; right: 10px; font-size: 0.6rem; opacity: 0.6; }
 .msg-image img { max-width: 100%; max-height: 280px; border-radius: 12px; cursor: pointer; display: block; margin-bottom: 4px; }
 .msg-file { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.06); margin-bottom: 4px; font-size: 0.85rem; }
@@ -658,7 +745,7 @@ async function createConversation() {
 .chat-input-wrap { flex: 1; border: 1px solid var(--color-border-light); border-radius: 16px; overflow: hidden; transition: border-color 0.2s; }
 .chat-input-wrap:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
 .chat-frases { padding: 8px 12px 0; margin: 0; }
-.chat-input-wrap textarea { border: none; background: none; width: 100%; resize: none; padding: 10px 14px; font-size: 0.9rem; min-height: 38px; max-height: 100px; font-family: inherit; outline: none; color: var(--color-text); }
+.chat-input-wrap textarea { border: none; background: none; width: 100%; resize: none; padding: 10px 14px; font-size: 0.95rem; line-height: 1.4; min-height: 52px; max-height: 45vh; overflow-y: auto; font-family: inherit; outline: none; color: var(--color-text); }
 .pending-file-tag { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(59,130,246,0.08); font-size: 0.78rem; color: var(--color-primary); }
 .pending-file-tag button { background: none; border: none; cursor: pointer; color: var(--color-danger); padding: 0 4px; }
 

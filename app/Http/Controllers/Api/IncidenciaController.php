@@ -26,7 +26,7 @@ class IncidenciaController extends Controller
             'assumpte' => 'required|string|max:150',
             'descripcio' => 'required|string|min:10|max:5000',
         ]);
-        $inc = Incidencia::create(array_merge($data, ['destinatari' => $data['destinatari'] ?? 'rrhh']) + ['user_id' => $request->user()->id, 'estat' => 'oberta', 'estat_gestio' => 'nova', 'vist_treballador_at' => now()]);
+        $inc = Incidencia::create(array_merge($data, ['destinatari' => $data['destinatari'] ?? 'rrhh', 'urgencia' => Incidencia::urgenciaPerTipus($data['tipus'])]) + ['user_id' => $request->user()->id, 'estat' => 'oberta', 'estat_gestio' => 'nova', 'vist_treballador_at' => now()]);
 
         $qui = $inc->destinatari === 'informatica' ? 'Informàtica' : 'RRHH';
 
@@ -61,7 +61,7 @@ class IncidenciaController extends Controller
         $q = Incidencia::with(self::RELACIONS)->whereIn('destinatari', $destinataris)->latest();
         if (in_array($request->query('estat'), ['oberta', 'resolta'], true)) $q->where('estat', $request->query('estat'));
 
-        return response()->json($q->limit(500)->get());
+        return response()->json($q->limit(500)->get()->each->ambCalcul());
     }
 
     /** Les del treballador, amb la conversa i si hi ha respostes que encara no ha vist. */
@@ -69,7 +69,7 @@ class IncidenciaController extends Controller
     {
         $llista = Incidencia::with(self::RELACIONS)->where('user_id', $request->user()->id)->latest()->limit(100)->get();
         // L'estat de gestió és intern de RRHH: el treballador només veu oberta / resolta.
-        $llista->each(fn ($i) => $i->makeHidden('estat_gestio')->setAttribute('resposta_nova', $this->respostaNova($i)));
+        $llista->each(fn ($i) => $i->makeHidden(['estat_gestio', 'urgencia'])->setAttribute('resposta_nova', $this->respostaNova($i)));
 
         return response()->json($llista);
     }
@@ -111,7 +111,7 @@ class IncidenciaController extends Controller
         $incidencia->forceFill($canvis)->save();
 
         $fresca = $incidencia->fresh(self::RELACIONS);
-        if (! $gestio) $fresca->makeHidden('estat_gestio');
+        if (! $gestio) $fresca->makeHidden(['estat_gestio', 'urgencia']);
 
         return response()->json($fresca);
     }
@@ -157,13 +157,53 @@ class IncidenciaController extends Controller
     {
         abort_unless(self::gestiona($request->user(), $incidencia), 403);
         $data = $request->validate(['estat' => ['required', Rule::in(Incidencia::ESTATS_GESTIO)]]);
-        $tanca = in_array($data['estat'], Incidencia::ESTATS_TANCATS, true);
-        $incidencia->update($tanca
-            ? ['estat_gestio' => $data['estat'], 'estat' => 'resolta', 'resolta_per' => $incidencia->resolta_per ?? $request->user()->id,
-               'resolta_at' => $incidencia->resolta_at ?? now()]
-            : ['estat_gestio' => $data['estat'], 'estat' => 'oberta', 'resolta_per' => null, 'resolta_at' => null]);
+        $this->aplicaEstat($incidencia, $data['estat'], $request->user()->id);
 
-        return response()->json($incidencia->fresh(self::RELACIONS));
+        return response()->json($incidencia->fresh(self::RELACIONS)->ambCalcul());
+    }
+
+    private function aplicaEstat(Incidencia $incidencia, string $estat, int $autorId): void
+    {
+        $tanca = in_array($estat, Incidencia::ESTATS_TANCATS, true);
+        $incidencia->update($tanca
+            ? ['estat_gestio' => $estat, 'estat' => 'resolta', 'resolta_per' => $incidencia->resolta_per ?? $autorId,
+               'resolta_at' => $incidencia->resolta_at ?? now()]
+            : ['estat_gestio' => $estat, 'estat' => 'oberta', 'resolta_per' => null, 'resolta_at' => null]);
+    }
+
+    /** Canvi d'urgència (urgent | normal | baixa). */
+    public function urgencia(Request $request, Incidencia $incidencia)
+    {
+        abort_unless(self::gestiona($request->user(), $incidencia), 403);
+        $data = $request->validate(['urgencia' => ['required', Rule::in(Incidencia::URGENCIES)]]);
+        $incidencia->update(['urgencia' => $data['urgencia']]);
+
+        return response()->json($incidencia->fresh(self::RELACIONS)->ambCalcul());
+    }
+
+    /**
+     * Acció sobre diverses incidències alhora, des de la llista (sense obrir la conversa): estat i/o urgència.
+     * Només es toquen les que la persona gestiona; les altres s'ignoren.
+     */
+    public function massiu(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:200', 'ids.*' => 'integer',
+            'estat' => ['nullable', Rule::in(Incidencia::ESTATS_GESTIO)],
+            'urgencia' => ['nullable', Rule::in(Incidencia::URGENCIES)],
+        ]);
+        abort_if(empty($data['estat']) && empty($data['urgencia']), 422, 'Cal indicar un estat o una urgència.');
+
+        $jo = $request->user();
+        $fetes = [];
+        foreach (Incidencia::whereIn('id', $data['ids'])->get() as $inc) {
+            if (! self::gestiona($jo, $inc)) continue;
+            if (! empty($data['estat'])) $this->aplicaEstat($inc, $data['estat'], $jo->id);
+            if (! empty($data['urgencia'])) $inc->update(['urgencia' => $data['urgencia']]);
+            $fetes[] = $inc->id;
+        }
+
+        return response()->json(['actualitzades' => count($fetes), 'ids' => $fetes]);
     }
 
     /** Hi ha un missatge de gestió (o la resolució) posterior a l'última vegada que el treballador ho va veure? */

@@ -21,6 +21,19 @@
           <span v-if="totalSafata > 0" class="nav-badge" :title="totalSafata + ' coses esperen una decisió'">{{ totalSafata }}</span>
         </router-link>
       </li>
+      <li v-if="authStore.isAdmin">
+        <router-link to="/worker/chat" :class="{ active: $route.name === 'worker-chat' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Missatges</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/canvis" :class="{ active: $route.name === 'canvis' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Canvis de zona o horari</span>
+          <span v-if="canvisPendents > 0" class="nav-badge">{{ canvisPendents }}</span>
+        </router-link>
+      </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
         <router-link to="/incidencies" :class="{ active: $route.name === 'incidencies' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -37,6 +50,12 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
           <span>Fitxatges</span>
           <span v-if="pendingCount > 0" class="nav-badge">{{ pendingCount }}</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/sense-ubicacio" :class="{ active: $route.name === 'sense-ubicacio' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span>Sense ubicació</span>
         </router-link>
       </li>
       <li v-if="authStore.isStaff">
@@ -64,6 +83,12 @@
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           <span>Hores de més</span>
           <span v-if="horesPerAutoritzar > 0" class="nav-badge" :title="horesPerAutoritzar + ' peticions per autoritzar'">{{ horesPerAutoritzar }}</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.canManageStaff">
+        <router-link to="/conteig-jornada" :class="{ active: $route.name === 'conteig-jornada' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16v-5M12 16V8M17 16v-8"/></svg>
+          <span>Previst i real</span>
         </router-link>
       </li>
       <li v-if="authStore.canManageStaff">
@@ -300,6 +325,7 @@ async function handleLogout() {
 
 const pendingCount = ref(0)
 const incidenciesObertes = ref(0)
+const canvisPendents = ref(0)
 const totalSafata = ref(0)
 const absenciesPendents = ref(0)
 const excedenciesPendents = ref(0)
@@ -320,6 +346,7 @@ async function fetchCounts() {
     // Fitxatges: els que es poden revisar (amb sortida). Safata: tot el que espera una decisió.
     pendingCount.value = n('fitxatges')
     incidenciesObertes.value = n('incidencies')
+    canvisPendents.value = n('canvis')
     absenciesPendents.value = n('absencies')
     excedenciesPendents.value = n('excedencies')
     horesPerAutoritzar.value = n('horesextra')

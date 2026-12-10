@@ -643,6 +643,7 @@ class AuthCodeController extends Controller
     /**
      * Denegar les hores de més sense autoritzar d'un fitxatge (RRHH i admin): deixen de comptar com a pendents.
      * No s'esborra res: la quantitat denegada, qui ho ha fet i el motiu queden a l'historial del fitxatge.
+     * El temps denegat deixa de comptar (encara que després s'aprovi el fitxatge): veure HoresDenegades.
      */
     public function denegaHoresDeMes(Request $request, \App\Models\WorkLog $workLog)
     {
@@ -657,10 +658,13 @@ class AuthCodeController extends Controller
             $workLog->forceFill([
                 'extra_hours_unauthorized' => 0,
                 'hour_status' => $workLog->hour_status === 'extra' ? 'ok' : $workLog->hour_status,
+                // La persona el llegeix al seu fitxatge.
+                'motiu_denegacio' => $motiu,
             ])->saveQuietly();
             // El saldo de minuts recorda el valor d'«abans»: sense això, un recàlcul tornaria a posar les hores.
             \App\Models\SaldoMinutsApunt::where('work_log_id', $workLog->id)
                 ->update(['extra_abans' => 0, 'extra_despres' => 0]);
+            \App\Services\HoresDenegades::aplica($workLog, (int) round($pendents * 60), $request->user()->id);
             \Illuminate\Support\Facades\DB::table('work_log_modifications')->insert([
                 'work_log_id' => $workLog->id, 'user_id' => $request->user()->id, 'action' => 'modified',
                 'old_values' => json_encode(['extra_hours_unauthorized' => $pendents]),
@@ -679,7 +683,7 @@ class AuthCodeController extends Controller
      */
     private function aprovaTramsForaHorari(\App\Models\WorkLog $log): void
     {
-        $n = $log->segments()->where('status', 'pending')->where('in_schedule', false)->where('in_zone', true)
+        $n = $log->segments()->where('status', 'pending')->where('in_schedule', false)->where('in_zone', true)->where('no_computa', false)
             ->update(['status' => 'approved', 'modified_by' => auth()->id(), 'modified_at' => now()]);
         if ($n > 0) $log->recalcularEfectivo();
     }

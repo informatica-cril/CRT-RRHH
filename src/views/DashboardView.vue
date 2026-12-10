@@ -381,12 +381,15 @@
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { carregaHoraris, horariDelDia } from '../utils/horariVigent'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useWorkLogStore } from '../stores/workLog'
 import { TILE_URL, TILE_ATTRIBUTION, TILE_MAX_ZOOM } from '../config/geo'
 // import { db, BARCELONA_HOLIDAYS_2026 } from '../services/db'
 import { db } from '../services/db'
+import api from '../services/apiClient'
+import { confirma } from '../utils/dialegs'
 import { getCurrentPosition, BARCELONA_POSTAL_CODES, VALLES_MUNICIPALITIES } from '../services/geolocation'
 import { getPolygon, getGeoJsonBounds } from '../services/geoPolygonService'
 import { i18n } from '../i18n'
@@ -582,6 +585,7 @@ const chartOptions = {
 
 // ── Anàlisi per treballador (progressió mensual + desviació diària) ──────
 const workSchedules = ref([])
+const horarisAnteriors = ref([])
 const authCodes = ref([])
 const holidaySet = ref(new Set()) // dates 'YYYY-MM-DD' del calendari laboral (festius)
 const selectedWorkerId = ref(null)
@@ -645,7 +649,7 @@ const monthlyAnalysis = computed(() => {
   if (sched) {
     workedDates.forEach(dateStr => {
       if (holidaySet.value.has(dateStr)) return // festiu del calendari laboral → no compta com a bàsic
-      basic += scheduleDayHours(sched, new Date(dateStr + 'T00:00:00').getDay())
+      basic += scheduleDayHours(horariDelDia(sched, horarisAnteriors.value, selectedWorkerId.value, dateStr), new Date(dateStr + 'T00:00:00').getDay())
     })
   }
 
@@ -709,7 +713,7 @@ const dailyAnalysis = computed(() => {
     const dateStr = `${ym}-${String(d).padStart(2, '0')}`
     const isHoliday = holidaySet.value.has(dateStr)
     // Previst segons calendari laboral: 0 en festius
-    const scheduled = (sched && !isHoliday) ? scheduleDayHours(sched, new Date(y, m - 1, d).getDay()) : 0
+    const scheduled = (sched && !isHoliday) ? scheduleDayHours(horariDelDia(sched, horarisAnteriors.value, selectedWorkerId.value, dateStr), new Date(y, m - 1, d).getDay()) : 0
     const worked = logs
       .filter(l => l.date.substring(0, 10) === dateStr)
       .reduce((s, l) => s + Number((l.effective_hours ?? l.total_hours_worked) || 0), 0)
@@ -751,6 +755,7 @@ async function fetchWorkerAnalysisData() {
   try {
     const bulk = await db.getUsersBulk().catch(() => ({ work_schedules: [] }))
     workSchedules.value = bulk.work_schedules || []
+    carregaHoraris().then(h => { horarisAnteriors.value = h })
     authCodes.value = await db.getAuthCodes().catch(() => [])
     const holidays = await db.getHolidays().catch(() => [])
     holidaySet.value = new Set((holidays || []).map(h => String(h.date).substring(0, 10)))
@@ -1036,10 +1041,13 @@ const seccionsMenu = computed(() => {
   const seccions = [
     { titol: 'Avui', entrades: [
       ...e("Safata d'avisos", 'El que espera una decisió teva', '/safata', '📥', a.isStaff),
+      ...e('Canvis de zona o horari', 'Propostes de la domiciliària per acceptar o rebutjar', '/canvis', '🔁', a.isAdmin || a.isHr),
       ...e('Incidències', 'Els problemes que explica la plantilla', '/incidencies', '🛎️', a.isAdmin || a.isHr),
+      ...e('Missatges', 'El xat: escriure a una persona o a un grup', '/worker/chat', '💬', a.isAdmin),
     ] },
     { titol: 'Temps de treball', entrades: [
       ...e('Fitxatges', 'Entrades i sortides; revisa les que no quadren', '/work-logs', '⏱'),
+      ...e('Sense ubicació', 'Qui fitxa sense GPS i quantes vegades', '/sense-ubicacio', '📍', a.isAdmin || a.isHr),
       ...e("Control d'hores", 'Hores complementàries i extres de cada persona', '/hours-control', '🕐', a.isStaff),
       ...e('Absències i permisos', 'Vacances, permisos i baixes per aprovar', '/absences', '📅'),
       ...e('Excedències', 'Temporades sense treballar', '/excedencies', '⏳'),
@@ -1075,7 +1083,17 @@ async function handleLogout() {
   router.push('/login')
 }
 
-async function approveLog(id) { await workLogStore.approveLog(id); await fetchStats(); await fetchPendingCount(); await fetchAnalyticsData() }
+async function approveLog(id) {
+  const log = workLogStore.logs.find(l => l.id === id)
+  // Amb temps de més, la tria (comptar-lo o no) es fa a la pantalla de fitxatges.
+  if (authStore.canManageStaff && Number(log?.extra_hours_unauthorized || 0) > 0) {
+    if (!await confirma('Aquest fitxatge té temps de més. Aprovar-ho tot, inclòs el temps de més?\nPer aprovar-lo sense, feu-ho des de «Fitxatges».', { boto: 'Aprovar tot' })) return
+    try { await api.post('/v1/work-logs/aprova-seleccionats', { ids: [id], extra: 'accepta' }); await workLogStore.loadLogs() } catch (e) { alert(e?.message || "No s'ha pogut aprovar.") }
+  } else {
+    await workLogStore.approveLog(id)
+  }
+  await fetchStats(); await fetchPendingCount(); await fetchAnalyticsData()
+}
 function rejectLogModal(id) { rejectLogId.value = id; rejectReason.value = ''; showRejectModal.value = true }
 async function confirmReject() { if (rejectLogId.value && rejectReason.value) { await workLogStore.rejectLog(rejectLogId.value, rejectReason.value); showRejectModal.value = false; await fetchStats(); await fetchPendingCount(); await fetchAnalyticsData() } }
 

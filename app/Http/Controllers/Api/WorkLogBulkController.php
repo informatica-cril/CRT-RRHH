@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
  * sortia. Aquí es fa el mateix que el botó «Aprovar» (estat aprovat i, si hi havia hores descomptades
  * per fora de zona, es recuperen), per a una selecció, en una sola transacció i amb constància al
  * historial de cada fitxatge. Només es toquen els que encara són pendents.
+ *
+ * { extra: 'accepta' | 'denega', motiu? } (només RRHH i admin): la mateixa decisió resol també les hores de
+ * més sense autoritzar. Sense «extra», com sempre: les hores de més queden pendents. Si les d'un fitxatge
+ * no es poden acceptar (p. ex. un topall legal), aquell fitxatge no es toca i es diu el motiu.
  */
 class WorkLogBulkController extends Controller
 {
@@ -23,13 +27,31 @@ class WorkLogBulkController extends Controller
         $data = $request->validate([
             'ids'   => 'required|array|min:1|max:1000',
             'ids.*' => 'integer',
+            'extra' => 'nullable|in:accepta,denega',
+            'motiu' => 'nullable|string|max:500',
         ]);
         $autor = $request->user();
         $ara = now();
+        $extra = $data['extra'] ?? null;
+        if ($extra && ! in_array($autor->role, ['admin', 'hr'], true)) {
+            return response()->json(['message' => 'Les hores de més només les poden decidir RRHH i administració.'], 403);
+        }
 
-        $aprovats = DB::transaction(function () use ($data, $autor, $ara) {
+        $noAprovats = [];
+        $aprovats = DB::transaction(function () use ($data, $autor, $ara, $extra, $request, &$noAprovats) {
             $logs = WorkLog::whereIn('id', $data['ids'])->where('status', 'pending')->lockForUpdate()->get();
+            $fets = 0;
             foreach ($logs as $l) {
+                if ($extra && $l->getRawOriginal('end_time') && (float) $l->extra_hours_unauthorized > 0) {
+                    // Abans d'aprovar: el temps denegat queda marcat i l'aprovació de trams ja no el toca.
+                    $error = $this->resolHoresDeMes($request, $l, $extra, $data['motiu'] ?? null);
+                    if ($error !== null) {
+                        $noAprovats[] = ['id' => $l->id, 'motiu' => $error];
+                        continue;
+                    }
+                    $l->refresh();
+                }
+                $fets++;
                 $canvis = ['status' => 'approved'];
                 if ($l->hour_status === 'out_of_area' || (float) $l->hours_out_of_area > 0) {
                     $canvis += $l->canvisRestauraForaZona();
@@ -43,7 +65,7 @@ class WorkLogBulkController extends Controller
                     'comment' => 'Aprovació conjunta des de la llista de registres', 'created_at' => $ara, 'updated_at' => $ara,
                 ]);
             }
-            return $logs->count();
+            return $fets;
         });
 
         try {
@@ -59,8 +81,21 @@ class WorkLogBulkController extends Controller
         return response()->json([
             'aprovats' => $aprovats,
             // Els que no eren pendents (algú ja els havia resolt) no es toquen i es diu.
-            'omesos'   => count(array_unique($data['ids'])) - $aprovats,
+            'omesos'   => count(array_unique($data['ids'])) - $aprovats - count($noAprovats),
+            // Pendents que s'han deixat com estaven perquè les hores de més no s'han pogut resoldre.
+            'no_aprovats' => $noAprovats,
         ]);
+    }
+
+    /** El mateix que els botons d'hores de més d'un fitxatge. Retorna null si ha anat bé, o el motiu. */
+    private function resolHoresDeMes(Request $request, WorkLog $log, string $decisio, ?string $motiu): ?string
+    {
+        $peticio = Request::create($request->path(), 'POST', ['motiu' => $motiu]);
+        $peticio->setUserResolver($request->getUserResolver());
+        $metode = $decisio === 'accepta' ? 'acceptaHoresDeMes' : 'denegaHoresDeMes';
+        $resposta = app(AuthCodeController::class)->{$metode}($peticio, $log);
+
+        return $resposta->getStatusCode() === 200 ? null : ($resposta->getData(true)['message'] ?? "No s'han pogut resoldre les hores de més.");
     }
 
     /**

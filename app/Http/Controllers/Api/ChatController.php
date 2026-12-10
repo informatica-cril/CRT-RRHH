@@ -159,11 +159,15 @@ class ChatController extends Controller
      * Contactes del xat: nom i perfil de la plantilla activa, per a tothom autenticat.
      * /v1/users és només de gestió (dades personals) i el treballador no veia cap nom ni destinatari.
      */
-    public function contactes()
+    public function contactes(Request $request)
     {
+        // La modalitat (domiciliària, ambulatòria…) només per a gestió: serveix per muntar grups en bloc.
+        $camps = ['id', 'name', 'job_profile', 'active'];
+        if (in_array($request->user()->role, ['admin', 'coordinator', 'hr'], true)) $camps[] = 'work_type';
+
         return response()->json(
             User::query()->where('active', true)->orderBy('name')
-                ->get(['id', 'name', 'job_profile', 'active'])
+                ->get($camps)
         );
     }
 
@@ -318,6 +322,21 @@ class ChatController extends Controller
             ->sortBy('created_at')
             ->values();
 
+        // «Confirmar lectura»: a cada missatge que ho demana, si l'he confirmat jo i, a qui l'ha enviat, quantes n'hi ha.
+        $demanen = $messages->where('demana_confirmacio', true);
+        if ($demanen->isNotEmpty()) {
+            $uid = $request->user()->id;
+            $ids = $demanen->pluck('id');
+            $fetes = \DB::table('chat_confirmacions')->whereIn('message_id', $ids)->get()->groupBy('message_id');
+            $total = \DB::table('conversation_user')->where('conversation_id', $convId)->count();
+            foreach ($demanen as $m) {
+                $c = $fetes->get($m->id, collect());
+                $m->setAttribute('confirmat_per_mi', $c->contains('user_id', $uid));
+                $m->setAttribute('confirmacions', $c->count());
+                $m->setAttribute('confirmacions_total', max(0, $total - 1));   // tothom menys qui ho envia
+            }
+        }
+
         return response()->json($messages);
     }
 
@@ -326,7 +345,8 @@ class ChatController extends Controller
         $request->validate([
             'conversation_id' => 'required|exists:chat_conversations,id',
             'sender_id' => 'required|exists:users,id',
-            'content' => 'nullable|string'
+            'content' => 'nullable|string',
+            'demana_confirmacio' => 'nullable|boolean',
         ]);
 
         // ANTI-IDOR: no es pot enviar en nom d'un altre ni en una conversa aliena.
@@ -334,7 +354,7 @@ class ChatController extends Controller
         abort_unless((int) $request->sender_id === (int) $request->user()->id, 403, 'No autoritzat');
         $this->guardParticipant($request, $request->conversation_id);
 
-        $msg = ChatMessage::create($request->only(['conversation_id', 'sender_id', 'content']));
+        $msg = ChatMessage::create($request->only(['conversation_id', 'sender_id', 'content']) + ['demana_confirmacio' => $request->boolean('demana_confirmacio')]);
 
         // Autoevaluación Forense
         //
@@ -364,6 +384,35 @@ class ChatController extends Controller
         }
 
         return response()->json($msg);
+    }
+
+    /** POST chat/messages/{id}/confirma — «Ho he llegit»: la persona confirma que ha llegit el missatge. */
+    public function confirmaLectura(Request $request, $id)
+    {
+        $m = ChatMessage::findOrFail($id);
+        $this->guardParticipant($request, $m->conversation_id);
+        abort_unless($m->demana_confirmacio, 422, 'Aquest missatge no demana confirmació.');
+        abort_if((int) $m->sender_id === (int) $request->user()->id, 422, 'Ets qui ho ha enviat.');
+        \DB::table('chat_confirmacions')->updateOrInsert(['message_id' => $m->id, 'user_id' => $request->user()->id], ['confirmat_at' => now()]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** GET chat/messages/{id}/confirmacions — qui ho ha confirmat i qui falta. Només qui ho va enviar i la gestió. */
+    public function confirmacions(Request $request, $id)
+    {
+        $m = ChatMessage::findOrFail($id);
+        $u = $request->user();
+        abort_unless((int) $m->sender_id === (int) $u->id || in_array($u->role, ['admin', 'coordinator'], true), 403, 'No autoritzat');
+        $feta = \DB::table('chat_confirmacions')->where('message_id', $m->id)->pluck('confirmat_at', 'user_id');
+        $membres = \DB::table('conversation_user')->where('conversation_id', $m->conversation_id)->pluck('user_id')
+            ->reject(fn ($i) => (int) $i === (int) $m->sender_id);
+        $noms = User::whereIn('id', $membres)->orderBy('name')->pluck('name', 'id');
+
+        return response()->json([
+            'confirmats' => $noms->filter(fn ($n, $i) => $feta->has($i))->map(fn ($n, $i) => ['id' => $i, 'name' => $n, 'quan' => $feta[$i]])->values(),
+            'pendents' => $noms->reject(fn ($n, $i) => $feta->has($i))->map(fn ($n, $i) => ['id' => $i, 'name' => $n])->values(),
+        ]);
     }
 
     public function getLastMessage(Request $request, $convId)

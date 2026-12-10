@@ -57,6 +57,7 @@ const MAPES = {
     'sense entrada o sortida': 'Falta l\'entrada o la sortida',
     'tancat pel sistema': 'La sortida la va tancar el sistema',
     'dia fora de quadrant': 'Dia fora del quadrant',
+    'temps de més per revisar': "Té temps fora d'horari per revisar",
     'hores extra': 'Té hores extra',
     'hores extra o fora de zona': 'Té hores extra o temps fora de zona',
     'entrada fora de zona': 'Entrada fitxada fora de zona',
@@ -110,7 +111,23 @@ export const ESTATS_INCIDENCIA = [
   { codi: 'descartada', nom: 'Descartada', oberta: false },
 ]
 
+// Urgència de les incidències (incidencies.urgencia), de més a menys. Només la veu qui les gestiona.
+export const URGENCIES_INCIDENCIA = [
+  { codi: 'urgent', nom: 'Urgent', icona: '🔴' },
+  { codi: 'normal', nom: 'Normal', icona: '🟠' },
+  { codi: 'baixa', nom: 'Pot esperar', icona: '⚪' },
+]
+
 export function etiqueta(tipus, codi) {
   if (codi === null || codi === undefined || codi === '') return '—'
   return MAPES[tipus]?.[codi] ?? String(codi).replace(/_/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())
+}
+
+/** Motius de la justificació del temps fora d'horari (els codis són els de TempsExtraController). */
+export const MOTIUS_TEMPS_EXTRA = {
+  atencio_pacient: 'Atenció a un pacient',
+  desplacament: 'Desplaçament',
+  recuperacio: "Recuperació d'hores",
+  oblit: "M'he oblidat de fitxar la sortida",
+  altre: 'Un altre motiu',
 }

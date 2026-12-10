@@ -7,6 +7,7 @@
 // El PDF s'incrusta i NO és descarregable (es renderitza a canvas).
 // ============================================================
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
+import { horariDelDia } from '../utils/horariVigent'
 
 const COL = {
   festiu: rgb(0.98, 0.82, 0.82),
@@ -43,7 +44,7 @@ function scheduledHours(schedule, jsDay) {
  * @param {number} opts.year
  * @returns {Promise<Uint8Array>}
  */
-export async function generateLaborCalendarPdf({ workerName, scheduleName, schedule, holidaySet, workedDates, year }) {
+export async function generateLaborCalendarPdf({ workerName, scheduleName, schedule, holidaySet, workedDates, year, horaris, userId }) {
   const pdf = await PDFDocument.create()
   const page = pdf.addPage([595.28, 841.89]) // A4 portrait
   const font = await pdf.embedFont(StandardFonts.Helvetica)
@@ -111,7 +112,7 @@ export async function generateLaborCalendarPdf({ workerName, scheduleName, sched
       const dateStr = `${year}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
       const jsDay = new Date(year, mo, d).getDay()
       const isHoliday = holidays.has(dateStr)
-      const isScheduled = scheduledHours(schedule, jsDay) > 0 && !isHoliday
+      const isScheduled = scheduledHours(horariDelDia(schedule, horaris, userId, dateStr), jsDay) > 0 && !isHoliday
       const isWorked = worked.has(dateStr)
 
       const fill = isHoliday ? COL.festiu : (isScheduled ? COL.laborable : COL.noLaborable)

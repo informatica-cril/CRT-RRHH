@@ -65,17 +65,21 @@
         <div style="flex:1;min-width:240px;">
           <div style="font-weight:700;margin-bottom:4px;">La ubicació està desactivada</div>
           <div class="text-small text-muted" style="line-height:1.55;">
-            Pots registrar la jornada igualment: en iniciar-la se't demanarà una justificació
-            escrita i quedarà pendent de revisió. La resta de l'aplicació —nòmines,
+            Encén el GPS (ubicació) i prem «Refrescar la pàgina». Si no pots, en fitxar se't demanarà
+            el motiu per escrit i RRHH ho revisarà. La resta de l'aplicació —nòmines,
             sol·licituds, documents i notificacions— la pots fer servir amb normalitat.
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button class="btn btn-primary" @click="checkNativeGeo">Ja l'he activat — Reintentar</button>
+          <button class="btn btn-primary" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
+          <button class="btn btn-outline" @click="checkNativeGeo">Ja l'he activat — Reintentar</button>
           <button class="btn btn-outline" @click="geoAvisTancat = true">Ara no</button>
         </div>
       </div>
     </div>
+
+    <!-- Justificació del temps fora d'horari: en fitxar la sortida o en tornar a la pantalla de fitxar -->
+    <JustificacioTempsExtra v-if="isAuthenticated && !isLoginRoute && !canviObligatori && !needsGeoConsent && !needsOnboarding && !urgentDoc" />
 
     <!-- ═══ ONBOARDING WIZARD (blocks everything, after geo consent) ═══ -->
     <OnboardingWizard v-if="!needsGeoConsent && needsOnboarding && isAuthenticated && isWorker && !canviObligatori" @completed="onboardingDone" />
@@ -131,6 +135,7 @@
 import AvisosApp from './components/AvisosApp.vue'
 import NotificacionsApp from './components/NotificacionsApp.vue'
 import DialegApp from './components/DialegApp.vue'
+import JustificacioTempsExtra from './components/JustificacioTempsExtra.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
 import { useSettingsStore } from './stores/settings'
@@ -219,6 +224,7 @@ const nativeGeoDenied = ref(false)
 // L'avís es pot apartar per treballar; torna a sortir a cada sessió mentre no hi hagi ubicació.
 const geoAvisTancat = ref(false)
 
+const refrescaPagina = () => window.location.reload()
 async function checkNativeGeo() {
   if (!authStore.isAuthenticated || !potFitxar.value) return
 

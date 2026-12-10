@@ -215,6 +215,8 @@ const db = {
   getChatConversation: (id) => api.get(`/v1/chat/conversations/${id}`),
   getChatMessages: (convId) => api.get(`/v1/chat/conversations/${convId}/messages`),
   addChatMessage: (msg) => api.post('/v1/chat/messages', msg),
+  confirmaLecturaXat: (id) => api.post(`/v1/chat/messages/${id}/confirma`, {}),
+  getConfirmacionsXat: (id) => api.get(`/v1/chat/messages/${id}/confirmacions`),
   getUnreadCount: (convId, userId) => api.get(`/v1/chat/conversations/${convId}/unread/${userId}`).then(r => r.count),
   getLastMessage: (convId) => api.get(`/v1/chat/conversations/${convId}/last-message`),
   markMessagesRead: (convId, userId) => api.post(`/v1/chat/conversations/${convId}/read`, { user_id: userId }),

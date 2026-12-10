@@ -70,7 +70,8 @@ class AprovacioAutomaticaTest extends TestCase
 
     public function test_dins_del_marge_de_10_minuts_s_aprova_i_tambe_el_tram_de_mes(): void
     {
-        $log = $this->jornada($this->treballadora(), '08:12', '16:08');
+        // 7 + 8 = 15 min: sumats no passen dels 15 que obliguen a justificar.
+        $log = $this->jornada($this->treballadora(), '08:13', '16:08');
 
         $this->assertSame('approved', $log->status);
         $this->assertSame(0, $log->segments()->where('status', 'pending')->count());
@@ -95,10 +96,10 @@ class AprovacioAutomaticaTest extends TestCase
     public function test_uns_minuts_de_mes_dins_del_marge_no_bloquegen(): void
     {
         $w = $this->treballadora();
-        // 10 min de més amb marge de 10: s'aprova; els minuts queden apuntats sense autoritzar.
-        $log = $this->jornada($w, '08:12', '16:08', ['extra_hours_unauthorized' => 0.17, 'hour_status' => 'extra']);
+        // Dins del marge a cada punta i 15 min en total: s'aprova i els minuts no es pregunten (no compten).
+        $log = $this->jornada($w, '08:13', '16:08', ['extra_hours_unauthorized' => 0.17, 'hour_status' => 'extra']);
         $this->assertSame('approved', $log->status);
-        $this->assertEquals(0.17, (float) $log->extra_hours_unauthorized);
+        $this->assertEquals(0, (float) $log->extra_hours_unauthorized);
         $this->assertSame('pending', $this->jornada($w, '08:20', '16:00', ['extra_hours_unauthorized' => 0.2])->status);   // 12 min
     }
 

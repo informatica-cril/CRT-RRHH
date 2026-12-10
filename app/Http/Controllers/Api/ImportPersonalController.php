@@ -24,7 +24,7 @@ class ImportPersonalController extends Controller
     private const ENUMS = [
         'privilegi_domi' => ['Domiciliaria', 'Coordinacio', 'Administrador', 'Direccio', 'Medico', 'Codificador', 'AtencioClient', 'tpo', 'Valorador'],
         'rol_rrhh'       => ['worker', 'coordinator', 'admin', 'hr'],
-        'ambit'          => ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'AMBULATORIA'],
+        'ambit'          => ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'],
         'relacio'        => ['laboral', 'autonom'],
         'segon_factor'   => ['dispositiu', 'totp'],
     ];

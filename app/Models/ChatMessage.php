@@ -9,7 +9,9 @@ class ChatMessage extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['conversation_id', 'sender_id', 'content', 'type', 'file_data', 'file_name'];
+    protected $fillable = ['conversation_id', 'sender_id', 'content', 'type', 'file_data', 'file_name', 'demana_confirmacio'];
+
+    protected $casts = ['demana_confirmacio' => 'boolean'];
 
     public function conversation()
     {

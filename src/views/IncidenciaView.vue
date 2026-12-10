@@ -15,6 +15,19 @@
     </div>
 
     <form v-else class="card inc-form" @submit.prevent="envia">
+      <!-- Abans de dir que l'aplicació no compta bé: el temps denegat té una explicació. -->
+      <div v-if="denegats.length" class="inc-denegats" role="status">
+        <strong>Abans d'enviar-ho: RRHH t'ha denegat temps de més</strong>
+        <p>Aquest temps no compta perquè s'ha denegat; no és un error de l'aplicació.</p>
+        <ul>
+          <li v-for="d in denegats" :key="d.id">
+            <router-link :to="`/work-logs/${d.id}/detail`">{{ d.date.split('-').reverse().join('/') }}</router-link>:
+            <strong>{{ formatHM(d.minuts / 60) }}</strong><template v-if="d.motiu">. Motiu: «{{ d.motiu }}»</template>
+          </li>
+        </ul>
+        <p>Si no hi estàs d'acord o el problema és un altre, pots enviar la incidència igualment.</p>
+      </div>
+
       <label class="form-label">A qui ho vols enviar?</label>
       <div class="inc-tipus">
         <button v-for="d in DESTINATARIS" :key="d.codi" type="button" class="inc-xip" :class="{ sel: form.destinatari === d.codi }"
@@ -73,6 +86,7 @@ import { reactive, ref, computed, onMounted } from 'vue'
 import api from '../services/apiClient'
 import { TIPUS_INCIDENCIA as TIPUS } from '../utils/etiquetes'
 import IncidenciaConversa from '../components/IncidenciaConversa.vue'
+import { formatHM } from '../utils/formatHours'
 
 const DESTINATARIS = [{ codi: 'rrhh', nom: 'RRHH', icona: '👥' }, { codi: 'informatica', nom: 'Informàtica', icona: '💻' }]
 const form = reactive({ destinatari: 'rrhh', tipus: '', assumpte: '', descripcio: '' })
@@ -80,6 +94,7 @@ const enviant = ref(false)
 const enviada = ref(false)
 const error = ref('')
 const meves = ref([])
+const denegats = ref([])
 const potEnviar = computed(() => form.tipus && form.assumpte.trim() && form.descripcio.trim().length >= 10)
 
 function data(d) {
@@ -125,10 +140,18 @@ function novaIncidencia() {
 }
 
 onMounted(carrega)
+onMounted(async () => {
+  try {
+    const r = await api.get('/v1/temps-extra/denegats')
+    denegats.value = Array.isArray(r) ? r : []
+  } catch (e) { denegats.value = [] }
+})
 </script>
 
 <style scoped>
 .inc-form { max-width: 720px; padding: 24px; }
+.inc-denegats { background: rgba(245, 158, 11, 0.12); border-left: 4px solid var(--color-warning); border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.9rem; }
+.inc-denegats ul { margin: 6px 0 6px 18px; }
 .inc-tipus { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 18px; }
 .inc-xip { border: 1px solid var(--color-border); background: var(--color-bg-card); color: var(--color-text); border-radius: 999px; padding: 8px 14px; font-size: 0.88rem; cursor: pointer; }
 .inc-xip:hover { background: var(--color-bg-hover); }

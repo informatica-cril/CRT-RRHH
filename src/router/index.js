@@ -81,6 +81,14 @@ const routes = [
     beforeEnter: () => (useAuthStore().canManageStaff ? true : { name: 'dashboard' })
   },
   {
+    /* Previst, real i computable. Només RRHH i admin, com l'API. */
+    path: '/conteig-jornada',
+    name: 'conteig-jornada',
+    component: () => import('../views/ConteigJornadaView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+    beforeEnter: () => (useAuthStore().canManageStaff ? true : { name: 'dashboard' })
+  },
+  {
     /* Neteja de plantilles d'horari (RRHH, 19-10-2026). Només RRHH i admin, com l'API. */
     path: '/plantilles-horari',
     name: 'plantilles-horari',
@@ -337,6 +345,26 @@ const routes = [
     name: 'worker-incidencia',
     component: () => import('../views/IncidenciaView.vue'),
     meta: { requiresAuth: true, requiresWorker: true }
+  },
+  {
+    // Canvi de zona o d'horari: la persona de domiciliària el proposa; RRHH i Superior l'accepten o el rebutgen a /canvis
+    path: '/worker/canvis',
+    name: 'worker-canvis',
+    component: () => import('../views/CanviZonaHorariView.vue'),
+    meta: { requiresAuth: true, requiresWorker: true }
+  },
+  {
+    // Fitxatges sense ubicació per persona (RRHH i Superior)
+    path: '/sense-ubicacio',
+    name: 'sense-ubicacio',
+    component: () => import('../views/SenseUbicacioView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/canvis',
+    name: 'canvis',
+    component: () => import('../views/CanvisView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
   },
   {
     path: '/incidencies',

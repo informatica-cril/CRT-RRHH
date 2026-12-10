@@ -41,6 +41,7 @@ class WorkLog extends Model
         'out_of_schedule',
         'coords_purged_at',
         'auto_approved_at',
+        'motiu_denegacio',
     ];
 
     protected $casts = [
@@ -101,6 +102,11 @@ class WorkLog extends Model
     public function segments()
     {
         return $this->hasMany(WorkLogSegment::class, 'work_log_id');
+    }
+
+    public function justificacioExtra()
+    {
+        return $this->hasOne(TempsExtraJustificacio::class);
     }
 
     public function modifications()
@@ -167,7 +173,7 @@ class WorkLog extends Model
      */
     public function aprovaTramsPendents(?int $autorId): int
     {
-        $n = $this->segments()->where('status', 'pending')
+        $n = $this->segments()->where('status', 'pending')->where('no_computa', false)
             ->update(['status' => 'approved', 'modified_by' => $autorId, 'modified_at' => now()]);
         if ($n > 0) $this->recalcularEfectivo();
 

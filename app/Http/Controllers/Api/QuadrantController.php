@@ -228,12 +228,13 @@ class QuadrantController extends Controller
         $out = [];
         foreach ($dies as $dia) {
             $q = $perDia->get($dia);
-            $trams = $q ? ($q->lliure ? [] : HorariDia::neteja($q->trams)) : HorariDia::dePlantilla($u->workSchedule, $dia);
+            $antic = $q ? null : HorariDia::versio($u->id, $dia);
+            $trams = $q ? ($q->lliure ? [] : HorariDia::neteja($q->trams)) : HorariDia::dePlantilla(HorariDia::plantillaVigent($u, $dia), $dia);
             $minuts += HorariDia::minuts($trams);
             $out[$dia] = [
                 'trams' => $trams,
-                'origen' => $q ? 'quadrant' : 'plantilla',
-                'work_schedule_id' => $q ? $q->work_schedule_id : $u->work_schedule_id,
+                'origen' => $q ? 'quadrant' : ($antic ? 'historic' : 'plantilla'),
+                'work_schedule_id' => $q ? $q->work_schedule_id : ($antic ? $antic['work_schedule_id'] : $u->work_schedule_id),
                 'nota' => $q?->nota,
                 'absencia' => in_array($dia, $absencies, true),
             ];

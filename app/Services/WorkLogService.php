@@ -51,6 +51,25 @@ class WorkLogService
     }
 
     /**
+     * Hores de més d'un fitxatge: les treballades per sobre de les de l'horari d'aquell dia (quadrant
+     * si RRHH l'ha canviat, si no la plantilla). Sense horari aquell dia, a partir de 8 h, com fa l'app.
+     * La pausa d'una jornada partida (el forat entre dos trams) no és temps de més (RRHH, 16-11-2026).
+     */
+    public function horesDeMes($user, Carbon $inici, Carbon $fi, float $horesTreballades): float
+    {
+        $dia = $inici->toDateString();
+        $minuts = HorariDia::minuts(HorariDia::trams($user, $dia));
+        $finestres = HorariDia::finestres($user, $dia);
+        for ($i = 1; $i < count($finestres); $i++) {
+            $de = $finestres[$i - 1][1]->max($inici);
+            $a = $finestres[$i][0]->min($fi);
+            if ($de->lt($a)) $minuts += $de->diffInSeconds($a) / 60;
+        }
+
+        return max(0.0, round($horesTreballades - ($minuts > 0 ? $minuts / 60 : 8), 2));
+    }
+
+    /**
      * ¿El día del fichaje es un día con horario activo en el cuadrante del trabajador?
      * (base per al bloqueig/bandera "fora de quadrant"). Un dia és laborable si té
      * start/end i no està explícitament desactivat.
@@ -62,7 +81,7 @@ class WorkLogService
         if ($user && HorariDia::teQuadrant($user->id, $dia)) {
             return HorariDia::trams($user, $dia) !== [];
         }
-        $schedule = $user->workSchedule ?? null;
+        $schedule = HorariDia::plantillaVigent($user, $dia);
         if (! $schedule || ! is_array($schedule->days)) {
             return true; // sense horari definit → no bloquejar
         }

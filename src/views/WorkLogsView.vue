@@ -35,7 +35,7 @@
       <button v-for="f in filtresPrincipals" :key="f.clau" type="button" class="wl-filtre"
         :class="{ actiu: vista === f.clau }" @click="vista = f.clau">
         <span>{{ f.icona }}</span> {{ f.nom }}
-        <span v-if="f.clau === 'perrevisar'" class="wl-n" :class="{ zero: !recomptes.perrevisar }">{{ recomptes.perrevisar || 0 }}</span>
+        <span v-if="f.clau === 'perrevisar' || f.clau === 'tard'" class="wl-n" :class="{ zero: !recomptes[f.clau] }">{{ recomptes[f.clau] || 0 }}</span>
       </button>
       <select class="form-select wl-motiu-sel" :class="{ actiu: vistaEsMotiu }" :value="vistaEsMotiu ? vista : ''"
         aria-label="Filtrar per motiu" @change="vista = $event.target.value || 'perrevisar'">
@@ -156,10 +156,12 @@
     <div v-if="ambCaselles && seleccionats.length" class="wl-seleccio">
       <strong>{{ seleccionats.length }}</strong> fitxatge{{ seleccionats.length === 1 ? '' : 's' }} seleccionat{{ seleccionats.length === 1 ? '' : 's' }}
       <template v-if="selPendents.length">
-        <button type="button" class="btn btn-success btn-sm" :disabled="aprovant" @click="aprovaSeleccionats"
+        <button type="button" class="btn btn-success btn-sm" :disabled="aprovant" @click="aprovaSeleccionats(selAmbExtra ? 'accepta' : null)"
           title="S'aproven tal com estan, encara que tinguin coses per revisar">
-          {{ aprovant ? 'Aprovant…' : `✅ Aprovar (${selPendents.length})` }}
+          {{ aprovant ? 'Aprovant…' : `✅ ${selAmbExtra ? 'Aprovar tot' : 'Aprovar'} (${selPendents.length})` }}
         </button>
+        <button v-if="selAmbExtra" type="button" class="btn btn-outline btn-sm" :disabled="aprovant" @click="aprovaSeleccionats('denega')"
+          title="S'aprova la jornada però el temps de més no compta">Aprovar sense el temps de més</button>
         <button type="button" class="btn btn-danger btn-sm" :disabled="aprovant" @click="rebutjaSeleccionats">❌ Rebutjar ({{ selPendents.length }})</button>
       </template>
       <button v-if="selResolts.length && authStore.canManageStaff" type="button" class="btn btn-outline btn-sm" :disabled="aprovant" @click="reobreSeleccionats"
@@ -206,6 +208,20 @@
                   ⏳ {{ formatHM(Number(log.minuts_dins_horari_pendents) / 60) }} dins d'horari pendents de revisar
                 </div>
                 <div v-if="Number(log.extra_hours_authorized || 0) > 0" class="wl-nota">inclou +{{ formatHM(log.extra_hours_authorized) }} d'extra aprovades</div>
+                <!-- Què passa amb el temps de més: el que encara no compta, el denegat (amb el motiu) i la justificació. -->
+                <div v-if="!authStore.isStaff && log.end_time && log.status !== 'rejected' && Number(log.extra_hours_unauthorized || 0) > 0" class="wl-nota">
+                  ⏳ {{ formatHM(log.extra_hours_unauthorized) }} de més pendents: encara no compten
+                </div>
+                <div v-if="Number(log.minuts_denegats || 0) > 0" class="wl-nota wl-denegat">
+                  ✖ {{ formatHM(Number(log.minuts_denegats) / 60) }} denegats: no compten.<template v-if="log.motiu_denegacio"> Motiu: «{{ log.motiu_denegacio }}»</template>
+                </div>
+                <div v-if="log.justificacio_extra" class="wl-nota wl-justificacio">
+                  <template v-if="!log.justificacio_extra.automatica">💬 {{ MOTIUS_TEMPS_EXTRA[log.justificacio_extra.motiu] }}: «{{ log.justificacio_extra.explicacio }}»
+                    <span v-if="log.justificacio_extra.horari_no_coincideix" class="wl-no-quadra">Diu que havia d'acabar a les {{ log.justificacio_extra.hora_fi_declarada }} (l'aplicació: {{ log.justificacio_extra.hora_fi_prevista }})</span>
+                    <span v-if="log.justificacio_extra.hora_fi_real" class="wl-no-quadra">Diu que va deixar de treballar a les {{ log.justificacio_extra.hora_fi_real }}</span>
+                  </template>
+                  <template v-else>💬 Excés de jornada: {{ formatHM(log.justificacio_extra.minuts / 60) }} (missatge automàtic, sense explicació)</template>
+                </div>
                 <div v-if="log.saldo_minuts" class="wl-nota" title="Moviment del saldo de minuts d'aquest dia">
                   ⏱ saldo {{ fmtMin(log.saldo_minuts.delta_aplicat) }} → {{ fmtMin(log.saldo_minuts.saldo_despres) }}
                   <span v-if="log.saldo_minuts.excedent"> ({{ Math.abs(log.saldo_minuts.excedent) }} min fora del tope)</span>
@@ -216,20 +232,13 @@
               </td>
               <td>
                 <!-- Una sola llista del que cal mirar, en frases curtes; si no hi ha res, es diu clarament. -->
+                <div v-if="avisos(log).length && log.status === 'pending'" class="wl-cal-revisar">Cal revisar:</div>
                 <ul v-if="avisos(log).length" class="wl-avisos">
                   <li v-for="a in avisos(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
                 </ul>
-                <!-- Hores de més sense autoritzar (p. ex. ha cobert un torn): RRHH i admin les accepten aquí mateix. -->
-                <div v-if="authStore.canManageStaff && log.end_time && log.status !== 'rejected' && Number(log.extra_hours_unauthorized || 0) > 0" class="wl-extra-accions">
-                  <button type="button" class="btn btn-outline btn-sm wl-accepta" :disabled="acceptant === log.id" @click="acceptaHoresDeMes(log)"
-                    title="Les compta com a hores de més autoritzades (extra o complementàries segons la jornada)">
-                    ✔ Acceptar {{ formatHM(log.extra_hours_unauthorized) }} de més
-                  </button>
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="denegaHoresDeMes(log)"
-                    title="Les hores de més no es compten ni queden pendents; la quantitat denegada queda a l'historial">
-                    ✖ Denegar
-                  </button>
-                </div>
+                <button v-if="authStore.isStaff && log.end_time" type="button" class="wl-desglos-boto" @click="obreDesglos(log)">🔎 D'on surten els minuts?</button>
+                <!-- Les hores de més es decideixen amb els botons de la columna d'accions. -->
+                <template v-if="extraPerDecidir(log)"></template>
                 <!-- Si el motiu de per què no s'ha aprovat sol ja surt a la llista d'avisos de dalt (hores extra, temps fora
                      d'horari), no es repeteix. -->
                 <template v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto && motiuRepetit(log)"></template>
@@ -270,10 +279,31 @@
                     <button class="btn btn-outline btn-sm" @click="viewDetail(log.id)" title="Veure com es divideix el fitxatge i el seu historial">🔍 Detall</button>
                     <button v-if="authStore.canManageStaff && idsMarge.has(log.id)" class="btn btn-outline btn-sm" @click="obreRatxa(log)" title="Veure els dies de la ratxa de fitxatges fora d'horari">📅 Ratxa</button>
                   </div>
-                  <div v-if="authStore.isStaff && log.status === 'pending'" class="wl-accions-fila">
+                  <!-- Una sola decisió per fitxatge: amb temps de més, es tria aquí mateix si compta o no. -->
+                  <template v-if="authStore.isStaff && log.status === 'pending' && extraPerDecidir(log)">
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-success btn-sm" :disabled="acceptant === log.id" @click="aprovaAmbExtra(log, 'accepta')">✔ Aprovar tot</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="aprovaAmbExtra(log, 'denega')">Aprovar sense {{ formatHM(log.extra_hours_unauthorized) }} de més</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-danger btn-sm" :disabled="acceptant === log.id" @click="openReject(log.id)">{{ t('reject') }}</button>
+                    </div>
+                  </template>
+                  <div v-else-if="authStore.isStaff && log.status === 'pending'" class="wl-accions-fila">
                     <button class="btn btn-success btn-sm" @click="approve(log.id)">{{ t('approve') }}</button>
                     <button class="btn btn-danger btn-sm" @click="openReject(log.id)">{{ t('reject') }}</button>
                   </div>
+                  <!-- Aprovats abans (o per coordinació) que encara tenen el temps de més per decidir. -->
+                  <template v-if="log.status === 'approved' && extraPerDecidir(log)">
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-success btn-sm" :disabled="acceptant === log.id" @click="acceptaHoresDeMes(log)">✔ Comptar {{ formatHM(log.extra_hours_unauthorized) }} de més</button>
+                    </div>
+                    <div class="wl-accions-fila">
+                      <button class="btn btn-outline btn-sm" :disabled="acceptant === log.id" @click="denegaHoresDeMes(log)">✖ No comptar-los</button>
+                    </div>
+                  </template>
                   <!-- RRHH i admin poden tornar a revisar el que ja s'ha resolt (p. ex. coordinació). -->
                   <div v-if="authStore.canManageStaff && log.status !== 'pending'" class="wl-accions-fila">
                     <button class="btn btn-outline btn-sm" @click="reobrir(log)" title="Torna el fitxatge a «Pendent» per revisar-lo una altra vegada">↺ Tornar a revisar</button>
@@ -315,6 +345,53 @@
                 <td>{{ d.sortida }}</td>
                 <td class="text-small">{{ diferenciaRatxa(d) }}</td>
                 <td><span class="badge" :class="statusBadge(d.estat)">{{ etiqueta('fitxatge', d.estat) }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- D'on surten els minuts d'un fitxatge -->
+    <div v-if="desglos" class="modal-overlay" @click.self="desglos = null">
+      <div class="modal" style="max-width:560px;">
+        <div class="modal-header">
+          <h3 class="modal-title">🔎 {{ desglos.persona }} · {{ dataCurta(desglos.dia) }}</h3>
+          <button class="icon-btn" @click="desglos = null">✕</button>
+        </div>
+        <p v-if="desglos.sense_horari" class="text-small text-muted">Aquell dia no té horari: es compara amb una jornada de 8 h.</p>
+        <div class="table-container">
+          <table class="wl-desglos">
+            <thead><tr><th></th><th>Horari</th><th>Fitxat</th><th>Diferència</th></tr></thead>
+            <tbody>
+              <tr v-for="f in filesDesglos" :key="f.nom">
+                <th>{{ f.nom }}</th><td>{{ f.horari }}</td><td>{{ f.fitxat }}</td><td>{{ f.diferencia }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="wl-desglos-resum">{{ resumDesglos }}</p>
+        <ul class="wl-desglos-llista">
+          <li v-if="desglos.horari.length > 1">Torn partit: {{ desglos.horari.join(' i ') }}.</li>
+          <li v-if="desglos.fora_zona_descomptats_min">Fora de zona, no compten: <strong>{{ fmtDurada(desglos.fora_zona_descomptats_min) }}</strong></li>
+          <li v-if="desglos.bossa_min && !desglos.bossa">La bossa de minuts n'ha recollit: <strong>{{ fmtMin(desglos.bossa_min) }}</strong></li>
+          <li v-if="desglos.autoritzats_min">Temps de més ja acceptat: <strong>{{ fmtDurada(desglos.autoritzats_min) }}</strong></li>
+          <li v-if="desglos.denegats_min">Temps denegat: <strong>{{ fmtDurada(desglos.denegats_min) }}</strong></li>
+          <li>Temps de més per decidir: <strong>{{ desglos.per_decidir_min ? fmtDurada(desglos.per_decidir_min) : 'cap' }}</strong></li>
+        </ul>
+        <div v-if="desglos.bossa" class="wl-bossa">
+          <div class="wl-bossa-cap">
+            <strong>⏱ Bossa de minuts</strong>
+            <span>Ara: <strong>{{ fmtMin(desglos.bossa.saldo_ara) }}</strong> <span class="text-muted">(límit ±{{ desglos.bossa.tope }} min)</span></span>
+          </div>
+          <div class="text-small">Aquest dia: {{ desglos.bossa.aquest_dia ? fmtMin(desglos.bossa.aquest_dia) : 'no ha mogut res' }}</div>
+          <table v-if="desglos.bossa.moviments.length" class="wl-desglos">
+            <thead><tr><th>Últims moviments</th><th>Minuts</th><th>Saldo</th></tr></thead>
+            <tbody>
+              <tr v-for="(m, i) in desglos.bossa.moviments" :key="i">
+                <td>{{ dataCurta(m.dia) }}<span v-if="m.ajust" class="text-muted"> · ajust de RRHH</span></td>
+                <td>{{ fmtMin(m.minuts) }}</td>
+                <td>{{ fmtMin(m.saldo) }}</td>
               </tr>
             </tbody>
           </table>
@@ -417,6 +494,7 @@
 <script setup>
 import FrasesRapides from '../components/FrasesRapides.vue'
 import SelectorPersona from '../components/SelectorPersona.vue'
+import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -521,7 +599,16 @@ function avui() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Fitxat sense GPS: no hi ha cap marca que digui «fora» i l'entrada no té veredicte. No es pot saber si era a
+// la zona: no és «fora de zona» (EIPD: mai en contra per falta de dada). Es revisa igual, però com a «sense ubicació».
+function zonaDesconeguda(l) {
+  const algunFora = [l.location_match, l.start_location_match, l.end_location_match, l.break_start_location_match, l.break_end_location_match]
+    .some(v => v === false || v === 0)
+  return !algunFora && (l.start_location_match === null || l.start_location_match === undefined)
+}
+
 function esForaZona(l) {
+  if (zonaDesconeguda(l)) return false
   return l.hour_status === 'out_of_area'
     || l.location_match === false
     || l.start_location_match === false
@@ -539,6 +626,7 @@ function distanciaTxt(l) {
 // Té trossos fora de zona encara per resoldre? (un fitxatge rebutjat o ja resolt no es marca)
 function teForaZona(l) {
   if (l.status === 'rejected') return false
+  if (zonaDesconeguda(l)) return false
   if (Number(l.trams_fora_zona_pendents || 0) > 0) return true
   return l.status === 'pending' && !!l.end_time && esForaZona(l)
 }
@@ -562,17 +650,23 @@ function avisos(l) {
   const a = []
   // Un fitxatge rebutjat ja està resolt: no queda res per revisar (ni hores de més, ni fora d'horari, ni fora de zona).
   if (l.status === 'rejected') return a
+  if (authStore.isStaff && Number(l.retard_min || 0) > 0) {
+    a.push({ text: `Entra ${formatHM(l.retard_min / 60)} tard`, to: 'vermell', ajuda: 'Més de 15 minuts de retard respecte del seu horari' })
+  }
   if (Number(l.extra_hours_unauthorized || 0) > 0) {
-    a.push({ text: `${formatHM(l.extra_hours_unauthorized)} extra sense aprovar`, to: 'groc', ajuda: "Hores per sobre de la jornada que encara no s'han autoritzat" })
+    a.push({ text: `${formatHM(l.extra_hours_unauthorized)} de més`, to: 'groc', ajuda: "Hores per sobre de la jornada que encara no s'han autoritzat" })
   }
   if (horesForaHorari(l) > 0) {
-    a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: no compta fins que s'aprova al detall" })
+    a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: compta quan s'aprova el fitxatge" })
+  }
+  if (zonaDesconeguda(l) && l.status === 'pending' && l.end_time) {
+    a.push({ text: '📍 Sense ubicació', to: 'neutre', ajuda: "S'ha fitxat sense GPS: no es pot saber si era a la zona. Revisa el motiu que ha escrit." })
   }
   // Fitxar fora de la zona: es diu clarament a la fila (i la fila es pinta rogenca) mentre no es revisi.
   if (!(Number(l.hours_out_of_area || 0) > 0) && teForaZona(l)) {
     const m = Number(l.minuts_fora_zona_pendents || 0)
     a.push({ text: m > 0 ? `Ha fitxat fora de la seva zona (${formatHM(m / 60)})` : 'Ha fitxat fora de la seva zona', to: 'vermell',
-      ajuda: "Part del fitxatge és fora de la zona assignada: no compta fins que s'aprova al detall" })
+      ajuda: "Part del fitxatge és fora de la zona assignada: compta quan s'aprova el fitxatge" })
   }
   if (Number(l.hours_out_of_area || 0) > 0) {
     a.push({ text: `${formatHM(l.hours_out_of_area)} fora de zona (no compten)`, to: 'vermell', ajuda: "Temps fitxat lluny de la zona assignada; es descompta" })
@@ -600,15 +694,34 @@ Motiu (opcional): p. ex. ha cobert el torn d'una companya.`, { obligatori: false
   }
 }
 
+// Aprovar el fitxatge i resoldre'n el temps de més d'un sol cop.
+async function aprovaAmbExtra(log, extra) {
+  let motiu = null
+  if (extra === 'denega') {
+    motiu = await demanaMotiuSenseExtra(`Aprovar el fitxatge de ${getUserName(log.user_id)} del ${formatDate(log.date)} sense ${formatHM(log.extra_hours_unauthorized)} de més?`)
+    if (motiu === null) return
+  }
+  acceptant.value = log.id
+  try {
+    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: [log.id], extra, motiu: motiu?.trim() || null })
+    if (r?.no_aprovats?.length) avisa(`No s'ha aprovat: ${textNoAprovats(r)}`, 'error')
+    await workLogStore.loadLogs()
+  } catch (e) {
+    avisa(e?.message || "No s'ha pogut aprovar.", 'error')
+  } finally {
+    acceptant.value = null
+  }
+}
+
 // Denegar les hores de més: deixen de ser pendents (queda constància a l'historial del fitxatge).
 async function denegaHoresDeMes(log) {
   const nom = getUserName(log.user_id)
   const motiu = await demana(`Denegar ${formatHM(log.extra_hours_unauthorized)} de més de ${nom} el ${formatDate(log.date)}?
-Motiu (opcional).`, { obligatori: false })
+Aquest temps no comptarà. Escriu el motiu (obligatori, mínim 10 caràcters): la persona el podrà llegir.`, { obligatori: true, minim: 10 })
   if (motiu === null) return
   acceptant.value = log.id
   try {
-    await api.post(`/v1/work-logs/${log.id}/denega-hores-de-mes`, { motiu: motiu.trim() || null })
+    await api.post(`/v1/work-logs/${log.id}/denega-hores-de-mes`, { motiu: motiu.trim() })
     avisa('✖ Hores de més denegades.')
     await workLogStore.loadLogs()
   } catch (e) {
@@ -640,6 +753,39 @@ onMounted(carregaAvisosMarge)
 // són els de la vista «fora d'horari seguit» i els que porten la marca a la llista.
 const marquesRatxa = ref({ ids: [], rangs: {} })
 const idsMarge = computed(() => new Set(marquesRatxa.value.ids))
+// D'on surten els minuts: l'horari del dia contra el que s'ha fitxat (el calcula el servidor).
+const desglos = ref(null)
+async function obreDesglos(log) {
+  try {
+    desglos.value = await api.get(`/v1/work-logs/${log.id}/desglos`)
+  } catch (e) {
+    alert(e?.message || "No s'ha pogut carregar el desglossament.")
+  }
+}
+const fmtDurada = (min) => formatHM(Math.abs(min) / 60)
+const filesDesglos = computed(() => {
+  const d = desglos.value
+  if (!d) return []
+  const quan = (min, mes, menys) => (min === null ? '—' : min === 0 ? 'a l\'hora' : `${fmtDurada(min)} ${min > 0 ? mes : menys}`)
+  const dif = d.diferencia_min
+  return [
+    { nom: 'Entrada', horari: d.entrada.horari || '—', fitxat: d.entrada.fitxat, diferencia: quan(d.entrada.minuts, 'abans', 'tard') },
+    { nom: 'Sortida', horari: d.sortida.horari || '—', fitxat: d.sortida.fitxat, diferencia: quan(d.sortida.minuts, 'després', 'abans') },
+    { nom: 'Total', horari: fmtDurada(d.jornada_min), fitxat: fmtDurada(d.fitxat_min), diferencia: dif === 0 ? 'just' : `${fmtDurada(dif)} de ${dif > 0 ? 'més' : 'menys'}` },
+  ]
+})
+const resumDesglos = computed(() => {
+  const d = desglos.value
+  if (!d) return ''
+  const e = d.entrada.minuts, s = d.sortida.minuts, dif = d.diferencia_min
+  const parts = []
+  if (e) parts.push(`entra ${fmtDurada(e)} ${e > 0 ? 'abans' : 'tard'}`)
+  if (s) parts.push(`surt ${fmtDurada(s)} ${s > 0 ? 'després' : 'abans'}`)
+  const total = dif === 0 ? 'fa just la seva jornada' : `fa ${fmtDurada(dif)} de ${dif > 0 ? 'més' : 'menys'}`
+  const text = parts.length ? `${parts.join(' i ')}: en total, ${total}.` : `En total, ${total}.`
+  return text.charAt(0).toUpperCase() + text.slice(1)
+})
+
 const ratxaOberta = ref(null)
 async function obreRatxa(log) {
   try {
@@ -677,11 +823,13 @@ const filtres = [
   { clau: 'encurs', nom: 'Treballant ara', icona: '🟢', to: 'neutre', fn: l => !l.end_time && diaDe(l) === avui() },  // Qui és treballant ara (va entrar avui) i qui es va deixar la sortida un altre dia, per separat.
   { clau: 'perrevisar', nom: 'Per revisar', icona: '👀', to: 'groc', fn: l => l.status === 'pending' && !!l.end_time },
   { clau: 'marge', nom: "Fora d'horari seguit", icona: '⏰', to: 'taronja', fn: l => idsMarge.value.has(l.id) },
+  { clau: 'senseubicacio', nom: 'Sense ubicació (sense GPS)', icona: '📍', to: 'neutre', fn: l => l.status !== 'rejected' && zonaDesconeguda(l) && !!l.end_time },
   { clau: 'forazona', nom: 'Fora de zona', icona: '📍', to: 'vermell', fn: l => l.status !== 'rejected' && esForaZona(l) },
   { clau: 'forahorari', nom: "Fora d'horari per revisar", icona: '🕘', to: 'taronja', fn: l => l.status !== 'rejected' && horesForaHorari(l) > 0 },
   { clau: 'extra', nom: 'Hores extra sense aprovar', icona: '⏱', to: 'taronja', fn: l => Number(l.extra_hours_unauthorized || 0) > 0 && l.status !== 'rejected' },
   { clau: 'sensesortida', nom: "Sense sortida d'altres dies", icona: '🕒', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !l.declaracio_sortida },
   { clau: 'sortidadeclarada', nom: 'Sortida declarada per aplicar', icona: '📝', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !!l.declaracio_sortida },
+  { clau: 'tard', nom: 'Tard +15 min', icona: '⏰', to: 'vermell', fn: l => l.status !== 'rejected' && Number(l.retard_min || 0) > 0 },
   { clau: 'llargs', nom: 'Més de 14 h', icona: '⚠️', to: 'vermell', fn: l => l.status !== 'rejected' && esLlarg(l) },
   { clau: 'aprovats', nom: 'Aprovats', icona: '✅', to: 'verd', fn: l => l.status === 'approved' },
   { clau: 'rebutjats', nom: 'Rebutjats', icona: '❌', to: 'neutre', fn: l => l.status === 'rejected' },
@@ -724,15 +872,32 @@ function seleccionaTots(marcat) {
 }
 // Canviar de mes, persona o vista buida la selecció: no s'han d'aprovar fitxatges que ja no es veuen.
 watch([selectedMonth, selectedUser, vista], () => { seleccionats.value = [] })
-async function aprovaSeleccionats() {
+// Hores de més pendents que RRHH i admin resolen amb la mateixa decisió que el fitxatge.
+const extraPerDecidir = (l) => authStore.canManageStaff && !!l.end_time && l.status !== 'rejected' && Number(l.extra_hours_unauthorized || 0) > 0
+const selAmbExtra = computed(() => selPendents.value.filter(id => { const l = workLogStore.logs.find(x => x.id === id); return l && extraPerDecidir(l) }).length)
+const MOTIU_SENSE_EXTRA = 'No calia fer aquest temps de més.'
+const demanaMotiuSenseExtra = (que) => demana(`${que}
+El temps de més no comptarà. Motiu (obligatori, mínim 10 caràcters): la persona el podrà llegir.`, { obligatori: true, minim: 10, valor: MOTIU_SENSE_EXTRA })
+const textNoAprovats = (r) => [...new Set((r?.no_aprovats || []).map(x => x.motiu))].join(' ')
+
+async function aprovaSeleccionats(extra = null) {
   const n = selPendents.value.length
-  if (!await confirma(`Aprovar ${n} fitxatge${n === 1 ? '' : 's'}?`)) return
+  const quants = `${n} fitxatge${n === 1 ? '' : 's'}`
+  let motiu = null
+  if (extra === 'denega') {
+    motiu = await demanaMotiuSenseExtra(`Aprovar ${quants} sense el temps de més?`)
+    if (motiu === null) return
+  } else {
+    const avis = extra ? `\n${selAmbExtra.value} tenen temps de més, que també quedarà acceptat.` : ''
+    if (!await confirma(`Aprovar ${quants}?${avis}`)) return
+  }
   aprovant.value = true
   try {
-    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: selPendents.value })
+    const r = await api.post('/v1/work-logs/aprova-seleccionats', { ids: selPendents.value, ...(extra ? { extra, motiu: motiu?.trim() || null } : {}) })
     seleccionats.value = []
     await workLogStore.loadLogs()
-    if (r?.omesos) alert(`${r.aprovats} aprovats. ${r.omesos} ja no eren pendents i no s'han tocat.`)
+    if (r?.no_aprovats?.length) alert(`${r.aprovats} aprovats. ${r.no_aprovats.length} continuen pendents: ${textNoAprovats(r)}`)
+    else if (r?.omesos) alert(`${r.aprovats} aprovats. ${r.omesos} ja no eren pendents i no s'han tocat.`)
   } catch (e) {
     alert(e?.message || "No s'han pogut aprovar.")
   } finally {
@@ -941,7 +1106,7 @@ async function fullMensual(format) {
 }
 
 // Pestanyes principals i motius (desplegable). Un motiu només surt si té files, o si és el que està triat.
-const CLAUS_PRINCIPALS = ['perrevisar', 'aprovats', 'rebutjats', 'tots']
+const CLAUS_PRINCIPALS = ['perrevisar', 'aprovats', 'rebutjats', 'tots', 'tard']
 const filtresPrincipals = computed(() => CLAUS_PRINCIPALS.map(c => filtres.find(f => f.clau === c)))
 const vistaEsMotiu = computed(() => !CLAUS_PRINCIPALS.includes(vista.value))
 const motiusVisibles = computed(() => filtres
@@ -1100,11 +1265,17 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-avisos li::before { content: '•'; margin-right: 6px; }
 .wl-avis-groc { color: #b45309; }
 .wl-avis-vermell { color: #b91c1c; }
+.wl-avis-neutre { color: #475569; }
 .wl-ok { font-size: .78rem; color: #15803d; }
 .wl-motiu { font-size: .78rem; font-weight: 500; }
-.wl-accepta { margin-top: 6px; font-size: .74rem; padding: 3px 9px; }
-.wl-extra-accions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.wl-extra-accions .btn { margin-top: 6px; font-size: .74rem; padding: 3px 9px; }
+.wl-cal-revisar { font-size: .74rem; font-weight: 700; margin-bottom: 3px; }
+.wl-desglos-boto { display: block; background: none; border: 0; padding: 0; margin: 5px 0; font-size: .74rem; color: var(--color-primary); text-decoration: underline; cursor: pointer; text-align: left; }
+.wl-desglos th, .wl-desglos td { white-space: nowrap; }
+.wl-desglos-resum { margin: 14px 0 8px; font-weight: 600; }
+.wl-desglos-llista { margin: 0; padding-left: 18px; font-size: .85rem; line-height: 1.7; }
+.wl-bossa { margin-top: 14px; border-top: 1px solid var(--color-border-light); padding-top: 12px; }
+.wl-bossa-cap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.wl-bossa table { width: 100%; margin-top: 8px; }
 .wl-auto { font-size: .7rem; padding: 2px 8px; border-radius: 99px; background: #eef2ff; color: #3730a3; }
 .wl-check { width: 34px; text-align: center; }
 .wl-check input { width: 17px; height: 17px; cursor: pointer; }
@@ -1150,4 +1321,7 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .fz-dist {
   font-size: .74rem; font-weight: 700; color: #B3352F; white-space: nowrap;
 }
+.wl-denegat { color: var(--color-danger); font-weight: 600; white-space: normal; max-width: 320px; }
+.wl-justificacio { white-space: normal; max-width: 320px; }
+.wl-no-quadra { display: block; color: #92400E; font-weight: 600; }
 </style>

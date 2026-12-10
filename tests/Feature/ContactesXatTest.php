@@ -22,4 +22,12 @@ class ContactesXatTest extends TestCase
         $this->assertSame(['Treballadora'], array_column($r->json(), 'name'));
         $this->assertSame(['id', 'name', 'job_profile', 'active'], array_keys($r->json()[0]));   // ni DNI ni correu
     }
+
+    public function test_la_gestio_rep_la_modalitat_per_muntar_grups(): void
+    {
+        $h = User::create(['name' => 'RRHH', 'email' => 'h@test.local', 'password' => bcrypt('x'), 'role' => 'hr', 'active' => true, 'work_type' => 'DOMICILIARIA']);
+
+        $r = $this->actingAs($h, 'sanctum')->getJson('/api/v1/chat/contactes')->assertOk();
+        $this->assertSame('DOMICILIARIA', $r->json()[0]['work_type']);
+    }
 }

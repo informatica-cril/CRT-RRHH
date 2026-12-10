@@ -286,6 +286,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [WorkLogController::class, 'index'])->middleware('role:admin,coordinator,hr');
             // Excel del que es veu a la pantalla de registres (mes, persona i vista).
             Route::get('export', [\App\Http\Controllers\Api\WorkLogExportController::class, 'export'])->middleware('role:admin,coordinator,hr');
+            // Fitxatges sense ubicació per persona (qui ho fa molt més que la resta): només informa.
+            Route::get('sense-ubicacio', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'index'])->middleware('role:admin,hr');
+            Route::get('sense-ubicacio/{user}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'detall'])->middleware('role:admin,hr');
             // Full mensual d'una persona (PDF o Word) amb signatura de la persona i de l'empresa.
             Route::get('full-mensual', [\App\Http\Controllers\Api\FullMensualController::class, 'show'])->middleware('role:admin,coordinator,hr');
             // Aprovar una selecció de fitxatges d'una sola vegada.
@@ -473,6 +476,16 @@ Route::prefix('v1')->group(function () {
         Route::post('incidencies/{incidencia}/reobre', [\App\Http\Controllers\Api\IncidenciaController::class, 'reobre']);
         Route::post('incidencies/{incidencia}/redirigeix', [\App\Http\Controllers\Api\IncidenciaController::class, 'redirigeix']);
         Route::post('incidencies/{incidencia}/estat', [\App\Http\Controllers\Api\IncidenciaController::class, 'estat']);
+        // Propostes de canvi de zona o d'horari (domiciliària): les fa la persona; RRHH i Superior les resolen.
+        Route::get('canvis/meves', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'meves']);
+        Route::post('canvis/meves/vistes', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'vistes']);
+        Route::post('canvis', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'store'])->middleware('throttle:10,60');
+        Route::post('canvis/{sollicitud}/cancela', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'cancela']);
+        Route::get('canvis', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'index'])->middleware('role:admin,hr');
+        Route::post('canvis/{sollicitud}/accepta', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'accepta'])->middleware('role:admin,hr');
+        Route::post('canvis/{sollicitud}/rebutja', [\App\Http\Controllers\Api\CanviSollicitudController::class, 'rebutja'])->middleware('role:admin,hr');
+        Route::post('incidencies/{incidencia}/urgencia', [\App\Http\Controllers\Api\IncidenciaController::class, 'urgencia']);
+        Route::post('incidencies/massiu', [\App\Http\Controllers\Api\IncidenciaController::class, 'massiu']);
         // Notificacions de l'app (alertes, respostes d'incidències, incidències noves): una sola crida.
         Route::get('notificacions', [\App\Http\Controllers\Api\NotificacionsController::class, 'index']);
         Route::get('safata/resum', [\App\Http\Controllers\Api\SafataController::class, 'resum'])->middleware('role:admin,coordinator,hr');
@@ -608,6 +621,8 @@ Route::prefix('v1')->group(function () {
 
         // ── Work Log Detail (vista con tramos) ── controlador: titular o staff
         Route::get('work-logs/{workLog}/detail', [WorkLogController::class, 'detail']);
+        // D'on surten els minuts d'un fitxatge (horari del dia contra el fitxat): gestió.
+        Route::get('work-logs/{workLog}/desglos', [\App\Http\Controllers\Api\DesglosMinutsController::class, 'show'])->middleware('role:admin,coordinator,hr');
 
         // ── Work Log Modifications (trazabilidad) ── controlador: titular o staff
         Route::get('work-logs/{workLog}/modifications', [WorkLogModificationController::class, 'index']);
@@ -628,6 +643,14 @@ Route::prefix('v1')->group(function () {
         Route::get('aprovacio-automatica', [\App\Http\Controllers\Api\AprovacioAutomaticaController::class, 'show'])->middleware('role:admin,coordinator,hr');
         Route::put('aprovacio-automatica', [\App\Http\Controllers\Api\AprovacioAutomaticaController::class, 'update'])->middleware('role:admin,hr');
         // Saldo de minuts de la persona (només el propi) i què passaria si fitxa ara (per avisar abans de fitxar).
+        // Temps fora d'horari: la persona el justifica i veu el que li han denegat (només el propi).
+        Route::get('temps-extra/pendents', [\App\Http\Controllers\Api\TempsExtraController::class, 'pendents']);
+        Route::get('temps-extra/denegats', [\App\Http\Controllers\Api\TempsExtraController::class, 'denegats']);
+        Route::post('temps-extra/{justificacio}', [\App\Http\Controllers\Api\TempsExtraController::class, 'envia'])->middleware('throttle:30,1');
+        // Previst / real / computable: només RRHH i admin.
+        Route::post('temps-extra/{justificacio}/tanca', [\App\Http\Controllers\Api\TempsExtraController::class, 'tanca'])->middleware('throttle:30,1');
+        Route::get('conteig-jornada', [\App\Http\Controllers\Api\ConteigJornadaController::class, 'index'])->middleware('role:admin,hr');
+        Route::get('conteig-jornada/export', [\App\Http\Controllers\Api\ConteigJornadaController::class, 'export'])->middleware('role:admin,hr');
         Route::get('saldo-minuts', [\App\Http\Controllers\Api\SaldoMinutsController::class, 'index']);
         Route::get('saldo-minuts/previsio', [\App\Http\Controllers\Api\SaldoMinutsController::class, 'previsio']);
         // Saldo de minuts, gestió: configuració, saldos per persona i la decisió de RRHH/admin sobre el saldo.
@@ -642,6 +665,7 @@ Route::prefix('v1')->group(function () {
         Route::get('quadrant/any', [\App\Http\Controllers\Api\QuadrantController::class, 'any'])->middleware('role:admin,hr');
         Route::put('quadrant', [\App\Http\Controllers\Api\QuadrantController::class, 'desa'])->middleware('role:admin,hr');
         Route::post('quadrant/copia', [\App\Http\Controllers\Api\QuadrantController::class, 'copia'])->middleware('role:admin,hr');
+        Route::get('horari-historic', [\App\Http\Controllers\Api\HorariHistoricController::class, 'index']);
         Route::get('el-meu-quadrant', [\App\Http\Controllers\Api\QuadrantController::class, 'elMeu']);
         // Neteja de plantilles d'horari: veure qui les fa servir, ajuntar les iguals i esborrar les que no fa servir ningú.
         Route::get('plantilles-horari', [\App\Http\Controllers\Api\PlantillesHorariController::class, 'index'])->middleware('role:admin,hr');
@@ -735,6 +759,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/search', [App\Http\Controllers\Api\ChatController::class, 'searchMessages'])->middleware('role:admin,coordinator');
             Route::get('/conversations/{convId}/messages', [App\Http\Controllers\Api\ChatController::class, 'getMessages']);
             Route::post('/messages', [App\Http\Controllers\Api\ChatController::class, 'addMessage']);
+            Route::post('/messages/{id}/confirma', [App\Http\Controllers\Api\ChatController::class, 'confirmaLectura']);
+            Route::get('/messages/{id}/confirmacions', [App\Http\Controllers\Api\ChatController::class, 'confirmacions']);
             Route::get('/conversations/{convId}/unread/{userId}', [App\Http\Controllers\Api\ChatController::class, 'getUnreadCount']);
             Route::get('/conversations/{convId}/last-message', [App\Http\Controllers\Api\ChatController::class, 'getLastMessage']);
             Route::post('/conversations/{convId}/read', [App\Http\Controllers\Api\ChatController::class, 'markMessagesRead']);

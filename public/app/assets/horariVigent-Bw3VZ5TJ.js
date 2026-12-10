@@ -1,0 +1,1 @@
+import{t as e}from"./apiClient-Crn1Slzm.js";async function t(t){try{let n=await e.get(`/v1/horari-historic`+(t?`?user_id=${t}`:``));return Array.isArray(n)?n:[]}catch{return[]}}function n(e,t,n,r){let i=(t||[]).find(e=>Number(e.user_id)===Number(n)&&e.fins>=r);return i?{...e||{},name:i.nom,days:i.days,rotacio:i.rotacio}:e}export{n,t};

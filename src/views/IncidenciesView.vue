@@ -14,12 +14,47 @@
       </div>
     </div>
 
-    <!-- Estat de gestió: filtre ràpid dins del filtre principal -->
+    <!-- Resum: el que cal mirar primer -->
+    <div v-if="!carregant && filtre !== 'resolta' && (nUrgents || nEscalades)" class="incs-resum">
+      <button v-if="nUrgents" class="incs-alerta urgent" @click="urgTriada = urgTriada === 'urgent' ? '' : 'urgent'">
+        🔴 <b>{{ nUrgents }}</b> urgent{{ nUrgents > 1 ? 's' : '' }}
+      </button>
+      <span v-if="nEscalades" class="incs-alerta espera">⏳ <b>{{ nEscalades }}</b> amb més de {{ DIES_ESCALADA }} dies sense resposta</span>
+    </div>
+
+    <!-- Filtres: estat, urgència, tipus i a qui van -->
     <div v-if="!carregant && incidencies.length" class="incs-estats">
       <button v-for="e in estatsDelFiltre" :key="e.codi" class="incs-xip" :class="[e.codi, { sel: estatTriat === e.codi }]"
         @click="estatTriat = estatTriat === e.codi ? '' : e.codi">
         {{ e.nom }} <b>{{ comptaEstat(e.codi) }}</b>
       </button>
+      <span class="incs-sep"></span>
+      <button v-for="u in URGENCIES_INCIDENCIA" :key="u.codi" class="incs-xip incs-xip-urg" :class="{ sel: urgTriada === u.codi }"
+        @click="urgTriada = urgTriada === u.codi ? '' : u.codi">
+        {{ u.icona }} {{ u.nom }} <b>{{ comptaUrgencia(u.codi) }}</b>
+      </button>
+      <select v-model="tipusTriat" class="incs-sel-filtre" aria-label="Tipus">
+        <option value="">Tots els tipus</option>
+        <option v-for="t in TIPUS_INCIDENCIA" :key="t.codi" :value="t.codi">{{ t.icona }} {{ t.nom }}</option>
+      </select>
+      <select v-model="destTriat" class="incs-sel-filtre" aria-label="Per a">
+        <option value="">RRHH i Informàtica</option>
+        <option value="rrhh">👥 Només RRHH</option>
+        <option value="informatica">💻 Només Informàtica</option>
+      </select>
+    </div>
+
+    <!-- Accions sobre les seleccionades, sense obrir cap conversa -->
+    <div v-if="seleccio.length" class="incs-massiu">
+      <b>{{ seleccio.length }} seleccionada{{ seleccio.length > 1 ? 's' : '' }}</b>
+      <button class="btn btn-primary btn-sm" :disabled="desantMassiu" @click="massiu({ estat: 'resolta' })">✓ Resoltes</button>
+      <button class="btn btn-outline btn-sm" :disabled="desantMassiu" @click="massiu({ estat: 'descartada' })" title="Oblidades: no cal fer-hi res">🗑 Descartar</button>
+      <button class="btn btn-outline btn-sm" :disabled="desantMassiu" @click="massiu({ estat: 'en_curs' })">▶ En curs</button>
+      <select class="incs-sel-filtre" :disabled="desantMassiu" @change="massiu({ urgencia: $event.target.value }); $event.target.value = ''">
+        <option value="">Posar urgència…</option>
+        <option v-for="u in URGENCIES_INCIDENCIA" :key="u.codi" :value="u.codi">{{ u.icona }} {{ u.nom }}</option>
+      </select>
+      <button class="btn btn-sm incs-treu" @click="seleccio = []">Treure selecció</button>
     </div>
 
     <div v-if="carregant" class="card incs-buit">Carregant…</div>
@@ -27,25 +62,55 @@
       {{ filtre === 'oberta' ? '✓ Cap incidència oberta.' : 'No hi ha incidències.' }}
     </div>
 
-    <!-- Llista de tiquets: una fila per incidència. El punt vermell és NOMÉS si hi ha una acció per a tu
-         (nova, o el treballador ha contestat). La conversa s'obre al tauler de la dreta. -->
+    <!-- Taulell de tiquets: ordenat per urgència i després per qui fa més que espera. Tot es pot canviar des de la fila. -->
     <div v-else class="card incs-taula">
       <table>
-        <thead><tr><th></th><th>#</th><th>Assumpte</th><th>Tipus</th><th>Per a</th><th>Estat</th><th>Últim moviment</th></tr></thead>
+        <thead>
+          <tr>
+            <th class="incs-chk"><input type="checkbox" :checked="totesTriades" aria-label="Triar-les totes" @change="triaTotes($event.target.checked)"></th>
+            <th>Urgència</th><th>#</th><th>Assumpte</th><th>Tipus · Per a</th><th>Estat</th><th>Espera</th><th class="incs-accio-col">Acció ràpida</th>
+          </tr>
+        </thead>
         <tbody>
           <tr v-for="i in visibles" :key="i.id" :class="{ atendre: calAtendre(i), tancada: i.estat === 'resolta', sel: obertaId === i.id }" @click="obertaId = i.id">
-            <td class="incs-punt-col"><span v-if="calAtendre(i)" class="incs-punt" title="Espera la teva resposta"></span></td>
+            <td class="incs-chk" @click.stop><input type="checkbox" :checked="seleccio.includes(i.id)" :aria-label="`Triar #${i.id}`" @change="triaUna(i.id, $event.target.checked)"></td>
+            <td @click.stop>
+              <select class="incs-urg-sel" :class="i.urgencia_efectiva" :value="i.urgencia" :disabled="desant === i.id"
+                :title="i.escalada ? `Ha pujat a «${nomUrgencia(i.urgencia_efectiva)}» perquè fa ${i.dies_espera} dies que espera` : 'Urgència'"
+                @change="canviaUrgencia(i, $event.target.value)">
+                <option v-for="u in URGENCIES_INCIDENCIA" :key="u.codi" :value="u.codi">{{ u.icona }} {{ u.nom }}</option>
+              </select>
+              <div v-if="i.escalada" class="incs-puja">↑ puja per espera</div>
+            </td>
             <td class="text-muted">#{{ i.id }}</td>
             <td>
               <div class="incs-assumpte">{{ i.assumpte }}</div>
               <div class="text-small text-muted">{{ i.user?.name }}</div>
             </td>
-            <td class="text-small">{{ tipus(i.tipus) }}</td>
-            <td class="text-small">{{ i.destinatari === 'informatica' ? '💻 Informàtica' : '👥 RRHH' }}</td>
-            <td><span class="incs-estat-xip" :class="i.estat_gestio">{{ nomEstat(i.estat_gestio) }}</span></td>
             <td class="text-small">
-              <div>{{ dataHora(ultimMoviment(i)) }}</div>
-              <div class="text-muted">{{ calAtendre(i) ? (i.missatges?.length ? 'Ha contestat el treballador' : 'Sense respondre') : (i.missatges?.length ? 'Última resposta: gestió' : '') }}</div>
+              <div>{{ tipus(i.tipus) }}</div>
+              <div class="text-muted">{{ i.destinatari === 'informatica' ? '💻 Informàtica' : '👥 RRHH' }}</div>
+            </td>
+            <td @click.stop>
+              <select class="incs-estat-sel" :class="i.estat_gestio" :value="i.estat_gestio" :disabled="desant === i.id" @change="canviaEstat(i, $event.target.value)">
+                <option v-for="e in ESTATS_INCIDENCIA" :key="e.codi" :value="e.codi">{{ e.nom }}</option>
+              </select>
+            </td>
+            <td class="text-small">
+              <template v-if="i.dies_espera !== null && i.dies_espera !== undefined">
+                <div :class="{ 'incs-vermell': i.dies_espera >= DIES_ESCALADA }">{{ textEspera(i.dies_espera) }}</div>
+                <div class="text-muted">{{ i.missatges?.length ? 'El treballador ha contestat' : 'Sense respondre' }}</div>
+              </template>
+              <template v-else>
+                <div class="text-muted">{{ dataHora(ultimMoviment(i)) }}</div>
+              </template>
+            </td>
+            <td class="incs-accio-col" @click.stop>
+              <template v-if="i.estat === 'oberta'">
+                <button class="incs-ico ok" :disabled="desant === i.id" title="Marcar com a resolta" @click="canviaEstat(i, 'resolta')">✓</button>
+                <button class="incs-ico no" :disabled="desant === i.id" title="Descartar: oblidada, no cal fer-hi res" @click="canviaEstat(i, 'descartada')">🗑</button>
+              </template>
+              <button v-else class="incs-ico" :disabled="desant === i.id" title="Tornar a obrir" @click="reobre(i)">↺</button>
             </td>
           </tr>
         </tbody>
@@ -69,6 +134,12 @@
             <select class="incs-estat-sel" :class="oberta.estat_gestio" :value="oberta.estat_gestio" :disabled="desant === oberta.id"
               title="Estat de gestió (només el veu qui les gestiona)" @change="canviaEstat(oberta, $event.target.value)">
               <option v-for="e in ESTATS_INCIDENCIA" :key="e.codi" :value="e.codi">{{ e.nom }}</option>
+            </select>
+          </div>
+          <div class="incs-fila-estat">
+            <label class="text-small text-muted">Urgència</label>
+            <select class="incs-urg-sel" :class="oberta.urgencia_efectiva" :value="oberta.urgencia" :disabled="desant === oberta.id" @change="canviaUrgencia(oberta, $event.target.value)">
+              <option v-for="u in URGENCIES_INCIDENCIA" :key="u.codi" :value="u.codi">{{ u.icona }} {{ u.nom }}</option>
             </select>
           </div>
           <div class="incs-text">{{ oberta.descripcio }}</div>
@@ -95,7 +166,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import api from '../services/apiClient'
 import { demana, confirma } from '../utils/dialegs'
 import { avisa } from '../utils/avisos'
-import { TIPUS_INCIDENCIA, ESTATS_INCIDENCIA } from '../utils/etiquetes'
+import { TIPUS_INCIDENCIA, ESTATS_INCIDENCIA, URGENCIES_INCIDENCIA } from '../utils/etiquetes'
 import { useEstatUrl } from '../composables/useEstatUrl'
 import IncidenciaConversa from '../components/IncidenciaConversa.vue'
 
@@ -108,13 +179,39 @@ useEstatUrl('estat', filtre)
 
 const estatTriat = ref('')
 useEstatUrl('gestio', estatTriat)
+const DIES_ESCALADA = 2   // els mateixos dies que el servidor (Incidencia::DIES_ESCALADA)
+const urgTriada = ref('')
+const tipusTriat = ref('')
+const destTriat = ref('')
+const seleccio = ref([])
+const desantMassiu = ref(false)
 const delFiltre = computed(() => incidencies.value.filter(i => !filtre.value || i.estat === filtre.value))
-const visibles = computed(() => delFiltre.value.filter(i => !estatTriat.value || i.estat_gestio === estatTriat.value))
+const RANG = { urgent: 0, normal: 1, baixa: 2 }
+// Primer les més urgents (ja amb l'escalada per espera) i, dins de cada nivell, les que fa més que esperen.
+function comparaPrioritat(a, b) {
+  const d = (RANG[a.urgencia_efectiva] ?? 1) - (RANG[b.urgencia_efectiva] ?? 1)
+  return d || (b.dies_espera ?? -1) - (a.dies_espera ?? -1) || b.id - a.id
+}
+const visibles = computed(() => {
+  const l = delFiltre.value.filter(i => (!estatTriat.value || i.estat_gestio === estatTriat.value)
+    && (!urgTriada.value || i.urgencia_efectiva === urgTriada.value)
+    && (!tipusTriat.value || i.tipus === tipusTriat.value)
+    && (!destTriat.value || i.destinatari === destTriat.value))
+  return filtre.value === 'resolta' ? l : [...l].sort(comparaPrioritat)
+})
+const comptaUrgencia = (codi) => delFiltre.value.filter(i => i.urgencia_efectiva === codi).length
+const nUrgents = computed(() => incidencies.value.filter(i => i.estat === 'oberta' && i.urgencia_efectiva === 'urgent').length)
+const nEscalades = computed(() => incidencies.value.filter(i => i.estat === 'oberta' && i.escalada).length)
+const nomUrgencia = (codi) => URGENCIES_INCIDENCIA.find(u => u.codi === codi)?.nom || codi
+const textEspera = (d) => (d < 1 ? 'Avui' : d === 1 ? 'Fa 1 dia' : `Fa ${d} dies`)
+const totesTriades = computed(() => visibles.value.length > 0 && visibles.value.every(i => seleccio.value.includes(i.id)))
+function triaTotes(si) { seleccio.value = si ? visibles.value.map(i => i.id) : [] }
+function triaUna(id, si) { seleccio.value = si ? [...new Set([...seleccio.value, id])] : seleccio.value.filter(x => x !== id) }
 // Els estats que tenen sentit dins del filtre principal (obertes → nova/en curs/esperant).
 const estatsDelFiltre = computed(() => ESTATS_INCIDENCIA.filter(e => !filtre.value || e.oberta === (filtre.value === 'oberta')))
 const comptaEstat = (codi) => delFiltre.value.filter(i => i.estat_gestio === codi).length
 // Canviar entre obertes i resoltes treu el filtre d'estat (un estat obert no té res a les resoltes).
-watch(filtre, () => { estatTriat.value = '' })
+watch(filtre, () => { estatTriat.value = ''; seleccio.value = [] })
 const obertaId = ref(null)
 const oberta = computed(() => incidencies.value.find(i => i.id === obertaId.value) || null)
 const nomEstat = (codi) => ESTATS_INCIDENCIA.find(e => e.codi === codi)?.nom || codi
@@ -161,6 +258,28 @@ async function canviaEstat(i, estat) {
   try { substitueix(await api.post(`/v1/incidencies/${i.id}/estat`, { estat })) }
   catch (e) { avisa(e?.message || "No s'ha pogut canviar l'estat.", 'error') }
   desant.value = null
+}
+
+async function canviaUrgencia(i, urgencia) {
+  if (urgencia === i.urgencia) return
+  desant.value = i.id
+  try { substitueix(await api.post(`/v1/incidencies/${i.id}/urgencia`, { urgencia })) }
+  catch (e) { avisa(e?.message || "No s'ha pogut canviar la urgència.", 'error') }
+  desant.value = null
+}
+
+// Acció sobre les seleccionades (estat i/o urgència), sense obrir cap conversa.
+async function massiu(canvi) {
+  if (!canvi.estat && !canvi.urgencia) return
+  if (canvi.estat === 'descartada' && !await confirma(`Descartar ${seleccio.value.length} incidències? Es tancaran i el treballador les veurà com a resoltes.`)) return
+  desantMassiu.value = true
+  try {
+    const r = await api.post('/v1/incidencies/massiu', { ids: seleccio.value, ...canvi })
+    avisa(`✓ ${r.actualitzades} incidència${r.actualitzades === 1 ? '' : 's'} actualitzada${r.actualitzades === 1 ? '' : 's'}.`)
+    seleccio.value = []
+    await carrega()
+  } catch (e) { avisa(e?.message || "No s'ha pogut fer l'acció.", 'error') }
+  desantMassiu.value = false
 }
 
 async function redirigeix(i) {
@@ -232,4 +351,23 @@ onMounted(carrega)
 .incs-text { white-space: pre-wrap; margin: 10px 0; padding: 10px 12px; background: var(--color-bg); border-radius: 8px; font-size: 0.92rem; line-height: 1.5; }
 .incs-resolta { color: #15803d; margin-bottom: 8px; }
 .incs-accions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
+.incs-resum { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.incs-alerta { border: 1px solid transparent; border-radius: 10px; padding: 8px 14px; font-size: .92rem; background: #fff7ed; color: #9a3412; }
+.incs-alerta.urgent { background: #fee2e2; color: #991b1b; cursor: pointer; }
+.incs-sep { width: 1px; background: var(--color-border); margin: 0 4px; }
+.incs-xip-urg { background: var(--color-bg-card); border-color: var(--color-border); color: var(--color-text); }
+.incs-sel-filtre { border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 10px; font-size: .82rem; background: var(--color-bg-card); color: var(--color-text); }
+.incs-massiu { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+.incs-treu { margin-left: auto; background: none; border: 0; color: var(--color-text-secondary); }
+.incs-chk { width: 34px; text-align: center; }
+.incs-urg-sel { font-size: .78rem; font-weight: 700; border-radius: 999px; padding: 3px 8px; border: 1px solid transparent; cursor: pointer; }
+.incs-urg-sel.urgent { background: #fee2e2; color: #991b1b; }
+.incs-urg-sel.normal { background: #ffedd5; color: #9a3412; }
+.incs-urg-sel.baixa { background: #f1f5f9; color: #475569; }
+.incs-puja { font-size: .7rem; color: #b45309; margin-top: 2px; }
+.incs-vermell { color: #b91c1c; font-weight: 700; }
+.incs-accio-col { width: 92px; white-space: nowrap; text-align: right; }
+.incs-ico { border: 1px solid var(--color-border); background: var(--color-bg-card); border-radius: 8px; width: 34px; height: 34px; font-size: 1rem; cursor: pointer; margin-left: 4px; }
+.incs-ico.ok:hover { background: #dcfce7; border-color: #86efac; }
+.incs-ico.no:hover { background: #fee2e2; border-color: #fca5a5; }
 </style>

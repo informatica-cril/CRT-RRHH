@@ -78,6 +78,18 @@ class NotificacionsController extends Controller
             }
         }
 
+        // Resposta a una proposta de canvi de zona o horari que encara no ha vist.
+        foreach (\App\Models\CanviSollicitud::where('user_id', $u->id)->whereIn('estat', ['acceptada', 'rebutjada'])
+            ->whereNull('vist_treballador_at')->latest('resolta_at')->limit(5)->get() as $c) {
+            $quin = $c->tipus === 'zona' ? 'zona' : 'horari';
+            $items[] = [
+                'id' => "canvi-{$c->id}", 'tipus' => 'incidencia', 'nivell' => 'info',
+                'titol' => $c->estat === 'acceptada' ? "Canvi de {$quin} acceptat" : "Canvi de {$quin} rebutjat",
+                'text' => $c->estat === 'acceptada' ? "RRHH ha acceptat la teva proposta i ja està aplicada." : "RRHH no l'ha acceptat: tot continua igual.",
+                'enllac' => '/worker/canvis', 'accio' => 'Veure-ho',
+            ];
+        }
+
         $destinataris = IncidenciaController::destinatarisDe($u);
         if ($destinataris) {
             $noves = Incidencia::peraAtendre($destinataris);
@@ -87,6 +99,42 @@ class NotificacionsController extends Controller
                     'id' => 'incidencies-noves-' . $noves->max('id') . '-' . $noves->sum(fn ($i) => $i->missatges->count()), 'tipus' => 'incidencia', 'nivell' => 'urgent',
                     'titol' => $n === 1 ? 'Tens una incidència per atendre' : "Tens {$n} incidències per atendre",
                     'text' => 'Algú espera la teva resposta.', 'enllac' => '/incidencies', 'accio' => 'Obrir les incidències',
+                ];
+            }
+        }
+
+        // Marques sense ubicació d'avui i ahir: RRHH ho sap al moment i decideix si ho dona per bo.
+        if (in_array($u->role, ['admin', 'hr'], true)) {
+            $sense = \App\Models\WorkLogModification::with('workLog.user:id,name')->where('action', 'registre_manual')
+                ->where('created_at', '>=', $ara->copy()->subDay()->startOfDay())->orderByDesc('id')->get();
+            if ($sense->isNotEmpty()) {
+                $qui = $sense->map(fn ($m) => $m->workLog?->user?->name)->filter()->unique()->values();
+                $mes = $qui->count() - 3;
+                $items[] = [
+                    'id' => 'sense-ubicacio-' . $sense->first()->id, 'tipus' => 'sense_ubicacio', 'nivell' => 'urgent',
+                    'titol' => $sense->count() === 1 ? 'Un fitxatge sense ubicació' : $sense->count() . ' fitxatges sense ubicació',
+                    'text' => $qui->take(3)->implode(', ') . ($mes > 0 ? " i {$mes} més" : '') . '. Avui o ahir.',
+                    'enllac' => '/sense-ubicacio', 'accio' => 'Veure qui',
+                ];
+            }
+        }
+
+        // Retards de més de 15 minuts per revisar (últims 7 dies). Surt des que la persona fitxa l'entrada i
+        // desapareix quan RRHH aprova o rebutja el fitxatge. Un retard nou torna a avisar (l'id canvia).
+        if (in_array($u->role, ['admin', 'hr'], true)) {
+            $desDe = $ara->copy()->subDays(6)->toDateString();
+            $candidats = WorkLog::where('status', 'pending')->whereDate('date', '>=', $desDe)->pluck('id');
+            $retards = \App\Services\Retards::de($candidats);
+            if ($retards) {
+                $files = WorkLog::with('user:id,name')->whereIn('id', array_keys($retards))->orderByDesc('start_time')->get();
+                $noms = $files->take(3)->map(fn ($l) => "{$l->user?->name} ({$retards[$l->id]} min, "
+                    . Carbon::parse($l->getRawOriginal('date'))->format('d/m') . ')')->implode(', ');
+                $mes = $files->count() - 3;
+                $items[] = [
+                    'id' => 'retards-' . max(array_keys($retards)), 'tipus' => 'retard', 'nivell' => 'urgent',
+                    'titol' => $files->count() === 1 ? 'Una entrada amb més de 15 min de retard' : $files->count() . ' entrades amb més de 15 min de retard',
+                    'text' => $noms . ($mes > 0 ? " i {$mes} més" : '') . '.',
+                    'enllac' => '/work-logs?vista=tots', 'accio' => 'Revisar fitxatges',   // «Tots»: hi surten les jornades encara obertes
                 ];
             }
         }

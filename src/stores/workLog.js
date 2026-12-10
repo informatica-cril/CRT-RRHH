@@ -58,7 +58,7 @@ export const useWorkLogStore = defineStore('workLog', {
       }
     },
 
-    async startWorkday(lat, lng, justificacio = null, gpsError = null) {
+    async startWorkday(lat, lng, justificacio = null, gpsError = null, accuracy = null) {
       const authStore = useAuthStore()
       const now = new Date()
 
@@ -68,7 +68,7 @@ export const useWorkLogStore = defineStore('workLog', {
         // el fichatge queda sense veredicte de posició, mai en contra del treballador.
         const hasCoords = lat != null && lng != null
         let geoResult = hasCoords
-          ? await checkUserLocation(authStore.user, cpAssignment, lat, lng)
+          ? await checkUserLocation(authStore.user, cpAssignment, lat, lng, accuracy)
           : { valid: null, distance: null, zone: null }
         const isAmbulatoria = authStore.user?.work_type === 'AMBULATORIA'
         const postalCodes = (isAmbulatoria && hasCoords) ? [geoResult.zone] : (cpAssignment?.postal_codes || [authStore.user?.postal_code_assigned || '08001'])
@@ -110,7 +110,7 @@ export const useWorkLogStore = defineStore('workLog', {
       }
     },
 
-    async endWorkday(lat, lng, justificacio = null, gpsError = null) {
+    async endWorkday(lat, lng, justificacio = null, gpsError = null, accuracy = null) {
       if (!this.currentLog) return
       const authStore = useAuthStore()
       const now = new Date()
@@ -141,7 +141,7 @@ export const useWorkLogStore = defineStore('workLog', {
         // Abans es validava amb coordenades buides (= punt 0,0) i sortia «fora de zona a 4.600 km».
         const hasCoords = lat != null && lng != null
         let geoResult = hasCoords
-          ? await checkUserLocation(authStore.user, cpAssignment, lat, lng)
+          ? await checkUserLocation(authStore.user, cpAssignment, lat, lng, accuracy)
           : { valid: null, distance: null }
 
         const isAmbulatory = authStore.user?.work_type === 'AMBULATORIA'

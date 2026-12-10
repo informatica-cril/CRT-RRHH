@@ -12,6 +12,9 @@ import { db } from './db'
 
 // Barcelona postal codes with approximate centers + radius fallback
 export const GEOLOCATION_TOLERANCE = 100 // metros de cortesía para el GPS
+// Dins d'un edifici la tauleta sovint es situa per wifi i s'equivoca centenars de metres. Si el cercle d'error
+// toca el centre, es dona per bo; però només fins a aquest màxim, perquè no serveixi de truc des de casa.
+export const MARGE_PRECISIO_MAX = 300
 
 export const BARCELONA_POSTAL_CODES = {
   '08001': { lat: 41.3818, lng: 2.1685, radius: 2000, zone: 'Raval / Gótic' },
@@ -124,9 +127,26 @@ export function getCurrentPosition() {
         console.log('[Geolocation] Resposta lenta, usant última posició coneguda...')
         navigator.geolocation.getCurrentPosition(success, (errFinal) => {
           reject(errFinal)
-        }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 600000 })
+        }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 120000 })   // abans 10 min: podia ser de quan encara venia pel carrer
       }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 })
     }, options)
+  })
+}
+
+/**
+ * Si la posició és poc precisa (dins d'un edifici), es torna a demanar una sola vegada amb alta precisió i
+ * es queda la més precisa. Com a màxim `maxMs`; si no n'arriba cap de millor, la que ja hi havia.
+ */
+export function afinaPosicio(pos, maxMs = 8000, prou = 60) {
+  if (!pos || !navigator.geolocation || !(Number(pos.accuracy) > prou)) return Promise.resolve(pos)
+  return new Promise((resolve) => {
+    let fet = false
+    const acaba = (v) => { if (!fet) { fet = true; resolve(v) } }
+    navigator.geolocation.getCurrentPosition((p) => {
+      const nova = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, timestamp: p.timestamp }
+      acaba(Number(nova.accuracy) < Number(pos.accuracy) ? nova : pos)
+    }, () => acaba(pos), { enableHighAccuracy: true, maximumAge: 0, timeout: maxMs })
+    setTimeout(() => acaba(pos), maxMs + 500)
   })
 }
 
@@ -218,7 +238,8 @@ export function isWithinAnyGeofence(lat, lng, postalCodes, polygonMap = {}) {
 /**
  * Check if position is within any of the configurable ambulatory points for a user
  */
-export async function isWithinAmbulatoryPoints(lat, lng, userId) {
+export async function isWithinAmbulatoryPoints(lat, lng, userId, accuracy = null) {
+  const margePrecisio = Math.min(Math.max(0, Number(accuracy) || 0), MARGE_PRECISIO_MAX)
   const points = await db.getAmbulatoryPoints(userId)
   if (!points || points.length === 0) {
     return { valid: true, method: 'no_points', senseZona: true, message: 'Cap punt configurat — accés permès' }
@@ -226,7 +247,7 @@ export async function isWithinAmbulatoryPoints(lat, lng, userId) {
 
   for (const point of points) {
     const distance = haversineDistance(lat, lng, point.lat, point.lng)
-    if (distance <= (point.radius || 100) + GEOLOCATION_TOLERANCE) {
+    if (distance <= (point.radius || 100) + GEOLOCATION_TOLERANCE + margePrecisio) {
       return {
         valid: true,
         method: 'ambulatory_point',
@@ -323,7 +344,7 @@ function puntDinsPoligon(lat, lng, anell) {
   return dins
 }
 
-export async function checkUserLocation(user, activeCpAssignment, lat, lng) {
+export async function checkUserLocation(user, activeCpAssignment, lat, lng, accuracy = null) {
   // Sense coordenades no hi ha veredicte: mai «fora de zona» per una posició que no existeix
   // (abans es calculava contra el punt 0,0 i sortia a uns 4.600 km).
   if (lat == null || lng == null) return { valid: null, distance: null }
@@ -338,19 +359,41 @@ export async function checkUserLocation(user, activeCpAssignment, lat, lng) {
     return { valid: false, message: 'Fora del territori assignat (geovalla de Coordinació)' }
   }
 
-  // AMBULATORIA mode — check against configurable points
-  if (user?.work_type === 'AMBULATORIA') {
-    return await isWithinAmbulatoryPoints(lat, lng, user.id)
+  // Per a TOTHOM: el fitxatge val si és a qualsevol cosa assignada (centres, codis postals o municipis).
+  // Abans només es mirava el que tocava pel tipus de treball; ara una persona pot ser domiciliària i ambulatòria,
+  // o tenir codis postals i municipis alhora.
+  const a = activeCpAssignment || {}
+  const cps = Array.isArray(a.postal_codes_actius) ? a.postal_codes_actius : (a.type !== 'MUNICIPALITY' ? (a.postal_codes || []) : [])
+  const munis = Array.isArray(a.municipis_actius) ? a.municipis_actius : (a.type === 'MUNICIPALITY' ? (a.municipalities || []) : [])
+  const fora = []
+
+  const amb = await isWithinAmbulatoryPoints(lat, lng, user?.id, accuracy)
+  if (!amb.senseZona) {
+    if (amb.valid) return amb
+    fora.push(amb)
+  }
+  if (munis.length) {
+    for (const codi of munis) {
+      const r = isWithinMunicipality(lat, lng, codi)
+      if (r.valid) return { ...r, matchedMunicipality: codi }
+    }
+    fora.push({ valid: false, method: 'municipality_circle', message: `✗ Fora dels municipis assignats: ${munis.map(c => VALLES_MUNICIPALITIES[c]?.name || c).join(', ')}` })
+  }
+  if (cps.length) {
+    const r = isWithinAnyGeofence(lat, lng, cps)
+    if (r.valid) return r
+    fora.push(r)
+  }
+  if (fora.length) {
+    // El missatge del més concret: el centre (diu a quants metres) si n'hi ha.
+    return fora[0]
   }
 
-  // DOMICILIARIA_VALLES mode — check against municipal terms
-  if (user?.work_type === 'DOMICILIARIA_VALLES') {
-    return await isWithinAssignedMunicipalities(lat, lng, user.id)
+  // Res assignat: com abans. Domiciliària BCN (o mixta) sense zona fa servir el CP de la fitxa; la resta, sense zona.
+  if (user?.work_type === 'DOMICILIARIA' || user?.work_type === 'DOMICILIARIA_AMBULATORIA') {
+    return isWithinAnyGeofence(lat, lng, [user?.postal_code_assigned || '08001'])
   }
-
-  // DOMICILIARIA mode — check against postal code polygons/circles
-  const postalCodes = activeCpAssignment?.postal_codes || [user?.postal_code_assigned || '08001']
-  return isWithinAnyGeofence(lat, lng, postalCodes)
+  return { valid: true, method: 'sense_zona', senseZona: true, message: 'Cap zona ni centre assignat' }
 }
 
 /* startPeriodicVerification / stopPeriodicVerification ELIMINADES (C1 EIPD):

@@ -33,6 +33,20 @@
           </span>
         </div>
 
+        <div v-if="minutsDenegats > 0" class="jt-caixa jt-denegat">
+          <strong>✖ {{ formatHM(minutsDenegats / 60) }} denegats: no compten.</strong>
+          <span v-if="workLog.motiu_denegacio"> Motiu: «{{ workLog.motiu_denegacio }}»</span>
+        </div>
+        <div v-if="workLog.justificacio_extra" class="jt-caixa">
+          <strong>💬 Justificació de {{ formatHM(workLog.justificacio_extra.minuts / 60) }} fora d'horari</strong>
+          <template v-if="!workLog.justificacio_extra.automatica">
+            <div>{{ MOTIUS_TEMPS_EXTRA[workLog.justificacio_extra.motiu] }}: «{{ workLog.justificacio_extra.explicacio }}»</div>
+            <div v-if="workLog.justificacio_extra.horari_no_coincideix">⚠ Diu que havia d'acabar a les {{ workLog.justificacio_extra.hora_fi_declarada }}; l'horari de l'aplicació acabava a les {{ workLog.justificacio_extra.hora_fi_prevista }}.</div>
+            <div v-if="workLog.justificacio_extra.hora_fi_real">⚠ Diu que va deixar de treballar a les {{ workLog.justificacio_extra.hora_fi_real }}. L'hora fitxada no s'ha canviat.</div>
+          </template>
+          <div v-else class="text-muted">Excés de jornada (missatge automàtic: la persona no ho ha explicat).</div>
+        </div>
+
         <!-- Hores de més sense autoritzar (p. ex. ha cobert un torn): RRHH i admin les accepten aquí. -->
         <div v-if="workLog.end_time && (Number(workLog.extra_hours_unauthorized || 0) > 0 || Number(workLog.extra_hours_authorized || 0) > 0)" class="hores-mes">
           <div>
@@ -134,10 +148,11 @@
                 <span class="seg-rang">{{ rangTram(seg) }}</span>
               </div>
               <span class="seg-durada">{{ formatHM((Number(seg.duration_minutes) || 0) / 60) }}</span>
-              <span class="segment-status" :class="'status-' + seg.status">{{ etiqueta('tram', seg.status) }}</span>
+              <span class="segment-status" :class="'status-' + (seg.no_computa ? 'rejected' : seg.status)">{{ seg.no_computa ? 'No compta' : etiqueta('tram', seg.status) }}</span>
             </div>
             <div class="seg-xips">
-              <span class="seg-xip" :class="seg.in_zone ? 'xip-ok' : 'xip-ko'">{{ seg.in_zone ? '✓ Dins de la zona' : '✕ Fora de la zona' }}</span>
+              <span v-if="!seg.in_zone && zonaSegDesconeguda(seg)" class="seg-xip xip-neutre" title="S'ha fitxat sense GPS: no es pot saber si era a la zona">📍 Sense ubicació</span>
+              <span v-else class="seg-xip" :class="seg.in_zone ? 'xip-ok' : 'xip-ko'">{{ seg.in_zone ? '✓ Dins de la zona' : '✕ Fora de la zona' }}</span>
               <span class="seg-xip" :class="seg.in_schedule ? 'xip-ok' : 'xip-ko'">{{ seg.in_schedule ? "✓ Dins de l'horari" : "✕ Fora de l'horari" }}</span>
               <!-- Transparència simètrica (C5 EIPD): el treballador veu la distància
                    mesurada i el radi aplicat en cada marcatge -->
@@ -159,6 +174,9 @@
                 <span v-else class="text-muted" title="Aquí comença una part nova">Sense GPS</span>
               </div>
             </div>
+            <div v-if="seg.no_computa" class="text-small text-muted" style="margin-top:6px;">
+              RRHH ha denegat aquest temps de més: no compta.<template v-if="canManage"> Si és un error, es pot aprovar aquí.</template>
+            </div>
             <div v-if="seg.rejection_reason" class="rejection">
               <strong>Per què es va rebutjar:</strong> {{ seg.rejection_reason }}
             </div>
@@ -175,7 +193,7 @@
               <div v-else class="text-small text-muted" style="margin-top:4px;">Encara no ha donat cap explicació.</div>
             </div>
             <!-- Al·legació del TITULAR (treballador) sobre tram pendent -->
-            <div v-if="esTitular && seg.status === 'pending'" class="allegation-form">
+            <div v-if="esTitular && seg.status === 'pending' && !seg.no_computa" class="allegation-form">
               <FrasesRapides clau="allegacio_tram" v-model="allegationText[seg.id]" />
               <textarea v-model="allegationText[seg.id]" rows="4" class="form-input allegation-text"
                 placeholder="La teva explicació (p. ex. error del GPS a l'interior, canvi de domicili del pacient...)"></textarea>
@@ -189,9 +207,9 @@
             <!-- Acciones para coordinator/admin -->
             <div v-if="canManage && seg.status === 'pending'" class="segment-actions">
               <button @click="approveSegment(seg)" class="btn-approve">✓ Aprovar aquesta part</button>
-              <span class="seg-o">o bé, rebutjar-la:</span>
+              <span v-if="!seg.no_computa" class="seg-o">o bé, rebutjar-la:</span>
             </div>
-            <div v-if="canManage && seg.status === 'pending'" class="reject-form">
+            <div v-if="canManage && seg.status === 'pending' && !seg.no_computa" class="reject-form">
               <select v-model="rejectFault[seg.id]" class="form-input">
                 <option value="">— Quin tipus de falta és? (segons el conveni) —</option>
                 <optgroup v-for="g in faultsByGrau" :key="g.grau" :label="g.label">
@@ -235,6 +253,7 @@
 </template>
 
 <script setup>
+import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import FrasesRapides from '../components/FrasesRapides.vue'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, reactive, onMounted, computed } from 'vue'
@@ -265,6 +284,9 @@ const ROLS_MOD = { worker: 'Empleat', hr: 'RRHH', admin: 'Administració', coord
 const rolMod = m => ROLS_MOD[m.user?.role] || ''
 
 const canManage = computed(() => ['admin', 'hr', 'coordinator'].includes(authStore.user?.role))
+// Surt dels trams: si RRHH torna a aprovar el que havia denegat, l'avís desapareix sol.
+const minutsDenegats = computed(() => (workLog.value?.segments || [])
+  .filter(s => s.no_computa).reduce((t, s) => t + (Number(s.duration_minutes) || 0), 0))
 
 // Catàleg de faltes del conveni (art. 64) agrupat per gravetat, per qualificar el rebuig.
 const GRAU_ORDRE = { lleu: 1, menys_greu: 2, greu: 3, molt_greu: 4 }
@@ -315,6 +337,20 @@ const coordsVisibles = computed(() => !!workLog.value && 'start_location_lat' in
 // Posició d'inici o fi d'un tram. Si el tram no en té però comença amb l'entrada (o acaba amb la
 // sortida), és la del fitxatge: abans els trams dins d'horari es creaven sense cap posició.
 const mateixMoment = (a, b) => !!a && !!b && String(a).slice(0, 19) === String(b).slice(0, 19)
+// El tram hereta el veredicte de la darrera marca que l'obre (entrada o pausa amb veredicte), com al servidor.
+// Si aquesta marca no en té (sense GPS), no és «fora de zona»: no es pot saber.
+function zonaSegDesconeguda(seg) {
+  const w = workLog.value || {}
+  const t = (x) => (x ? new Date(String(x).replace(' ', 'T')).getTime() : NaN)
+  const marques = [[t(w.start_time), w.start_location_match]]
+  if (w.break_start_location_match != null) marques.push([t(w.break_start_time), w.break_start_location_match])
+  if (w.break_end_location_match != null) marques.push([t(w.break_end_time), w.break_end_location_match])
+  const ini = t(seg.start_time)
+  let v = marques[0][1]
+  for (const [mt, mv] of marques.sort((a, b) => a[0] - b[0])) if (!(mt > ini)) v = mv
+  return v === null || v === undefined
+}
+
 function posicio(seg, quina) {
   const w = workLog.value || {}
   if (quina === 'inici') {
@@ -328,7 +364,7 @@ function posicio(seg, quina) {
 }
 
 const pendingCount = computed(() =>
-  segments.value.filter(s => s.status === 'pending').length
+  segments.value.filter(s => s.status === 'pending' && !s.no_computa).length
 )
 
 // Minuts amb signe (+2 min, -3 min) per al moviment del saldo de minuts d'aquest dia.
@@ -611,4 +647,6 @@ async function sendAllegation(seg) {
 @media (max-width: 640px) { .hist-data { margin-left: 0; width: 100%; } }
 .empty { color: #999; padding: 12px; }
 .loading, .error { text-align: center; padding: 40px; color: #999; }
+.jt-caixa { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--color-bg); border-left: 3px solid var(--color-primary); font-size: .92rem; }
+.jt-denegat { border-left-color: var(--color-danger); }
 </style>
