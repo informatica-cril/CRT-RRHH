@@ -702,7 +702,12 @@
             </div>
             <!-- Assignació actual. Abans es llegia d'una promesa sense esperar-la i aquesta caixa no sortia mai. -->
             <div v-if="activeCpAssignment" class="cp-actual">
-              <div class="text-small" style="color:var(--color-success);font-weight:700;">✓ Assignació actual</div>
+              <div class="cp-actual-cap">
+                <div class="text-small" style="color:var(--color-success);font-weight:700;">✓ Assignació actual</div>
+                <button type="button" class="btn btn-outline btn-sm" :disabled="traientCp" @click="treuCpAssignment">
+                  {{ traientCp ? 'Traient…' : '✕ Treure l’assignació' }}
+                </button>
+              </div>
               <div class="cp-xips">
                 <span v-if="resumCps(activeCpAssignment.postal_codes).totaBcn" class="cp-xip fixa"><strong>🏙️ Tota Barcelona</strong> {{ activeCpAssignment.postal_codes.length }} CP</span>
                 <template v-else>
@@ -855,9 +860,14 @@
             <!-- Active assignment -->
             <div v-if="activeMuniAssignment" style="padding:16px 16px 0;">
               <div style="background:rgba(147,51,234,0.07);border-radius:8px;padding:12px;border-left:3px solid rgba(147,51,234,0.6);margin-bottom:12px;">
-                <div class="text-small" style="color:rgba(147,51,234,1);font-weight:600;">Assignació activa</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="text-small" style="color:rgba(147,51,234,1);font-weight:600;">Assignació activa</div>
+                  <button type="button" class="btn btn-outline btn-sm" :disabled="traientMuni" @click="treuMuniAssignment">
+                    {{ traientMuni ? 'Traient…' : '✕ Treure l’assignació' }}
+                  </button>
+                </div>
                 <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-                  <span v-for="muni in activeMuniAssignment.municipalities" :key="muni" 
+                  <span v-for="muni in activeMuniAssignment.municipalities" :key="muni"
                     style="background:rgba(147,51,234,0.1);border:1px solid rgba(147,51,234,0.2);border-radius:6px;padding:4px 8px;font-size:0.78rem;font-weight:500;">
                     {{ getMuniName(muni) }}
                   </span>
@@ -2200,6 +2210,24 @@ async function saveCpAssignment() {
 
 function getCpZoneFn(code) { return BARCELONA_POSTAL_CODES[code]?.zone || code }
 
+// «Treure l'assignació»: perquè no es pot desar amb 0 codis (l'assignació sempre ha de tenir-ne algun).
+const traientCp = ref(false)
+async function treuCpAssignment() {
+  if (!activeCpAssignment.value || !(await confirma(`Treure l'assignació de codis postals de ${cpUser.value?.name}? No fitxarà vàlidament a cap CP fins que no se'n torni a assignar.`))) return
+  traientCp.value = true
+  try {
+    await db.removeZoneWorker(activeCpAssignment.value.id, cpUser.value.id)
+    auditLog(authStore.userId, 'REMOVE_ZONE', 'user', cpUser.value.id, 'Treta l’assignació de codis postals')
+    await fetchData()
+    newCpForm.postal_codes = []
+    avisa('✅ Assignació de codis postals treta.', 'success')
+  } catch (e) {
+    console.error(e)
+    avisa("No s'ha pogut treure l'assignació.", 'error')
+  }
+  traientCp.value = false
+}
+
 // ── Ambulatory Points management ──
 const showPointsModal = ref(false)
 const pointsTab = ref('center')
@@ -2282,7 +2310,10 @@ async function removePoint(id) {
 // ── Municipal Assignment management (VALLES) ──
 const showMuniModal = ref(false)
 const muniUser = ref(null)
-const activeMuniAssignment = computed(() => muniUser.value ? db.getActiveMunicipalAssignment(muniUser.value.id) : null)
+// Llegit de les dades ja carregades en bloc (igual que activeCpAssignment): abans cridava
+// db.getActiveMunicipalAssignment() dins d'un computed, que retornava la promesa sense resoldre
+// i el bloc «Assignació activa» no arribava a sortir mai amb dades.
+const activeMuniAssignment = computed(() => (muniUser.value ? extraData.value[muniUser.value.id]?.muniAssignment : null) || null)
 const newMuniForm = reactive({ municipalities: [], valid_from: new Date().toISOString().split('T')[0], valid_to: '' })
 
 async function openMuniModal(user) {
@@ -2327,6 +2358,24 @@ async function saveMuniAssignment() {
     console.error(e)
     alert('Error en desar l\'assignació municipal.')
   }
+}
+
+// «Treure l'assignació»: perquè no es pot desar amb 0 municipis seleccionats.
+const traientMuni = ref(false)
+async function treuMuniAssignment() {
+  if (!activeMuniAssignment.value || !(await confirma(`Treure l'assignació de municipis de ${muniUser.value?.name}? No fitxarà vàlidament a cap municipi fins que no se'n torni a assignar.`))) return
+  traientMuni.value = true
+  try {
+    await db.removeZoneWorker(activeMuniAssignment.value.id, muniUser.value.id)
+    auditLog(authStore.userId, 'REMOVE_ZONE', 'user', muniUser.value.id, 'Treta l’assignació de municipis')
+    await fetchData()
+    newMuniForm.municipalities = []
+    avisa('✅ Assignació de municipis treta.', 'success')
+  } catch (e) {
+    console.error(e)
+    avisa("No s'ha pogut treure l'assignació.", 'error')
+  }
+  traientMuni.value = false
 }
 // Al final de l'script: ha d'anar DESPRÉS de declarar pestanyaFitxa i showEditModal (si no, la pantalla queda en blanc).
 watch([pestanyaFitxa, showEditModal], obrePestanyaIncrustada)
@@ -2412,6 +2461,7 @@ watch([pestanyaFitxa, showEditModal], obrePestanyaIncrustada)
 .cp-xip-mini.tota { background: rgba(13, 175, 131, .1); border-color: rgba(13, 175, 131, .35); color: #0A7C5E; font-weight: 700; cursor: help; }
 /* ── Modal d'assignació de codis postals ── */
 .cp-actual { background: rgba(76, 175, 80, .07); border-radius: 10px; padding: 12px; border-left: 3px solid var(--color-success); margin-bottom: 16px; }
+.cp-actual-cap { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .cp-xips { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
 .cp-xip { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; padding: 3px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--color-border-light, #e5eaf0); }
 .cp-xip.triat { background: rgba(9, 78, 140, .08); border-color: var(--color-primary, #094E8C); color: var(--color-primary, #094E8C); }
