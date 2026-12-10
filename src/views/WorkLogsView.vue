@@ -584,7 +584,16 @@ function avui() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Fitxat sense GPS: no hi ha cap marca que digui «fora» i l'entrada no té veredicte. No es pot saber si era a
+// la zona: no és «fora de zona» (EIPD: mai en contra per falta de dada). Es revisa igual, però com a «sense ubicació».
+function zonaDesconeguda(l) {
+  const algunFora = [l.location_match, l.start_location_match, l.end_location_match, l.break_start_location_match, l.break_end_location_match]
+    .some(v => v === false || v === 0)
+  return !algunFora && (l.start_location_match === null || l.start_location_match === undefined)
+}
+
 function esForaZona(l) {
+  if (zonaDesconeguda(l)) return false
   return l.hour_status === 'out_of_area'
     || l.location_match === false
     || l.start_location_match === false
@@ -602,6 +611,7 @@ function distanciaTxt(l) {
 // Té trossos fora de zona encara per resoldre? (un fitxatge rebutjat o ja resolt no es marca)
 function teForaZona(l) {
   if (l.status === 'rejected') return false
+  if (zonaDesconeguda(l)) return false
   if (Number(l.trams_fora_zona_pendents || 0) > 0) return true
   return l.status === 'pending' && !!l.end_time && esForaZona(l)
 }
@@ -633,6 +643,9 @@ function avisos(l) {
   }
   if (horesForaHorari(l) > 0) {
     a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: compta quan s'aprova el fitxatge" })
+  }
+  if (zonaDesconeguda(l) && l.status === 'pending' && l.end_time) {
+    a.push({ text: '📍 Sense ubicació', to: 'neutre', ajuda: "S'ha fitxat sense GPS: no es pot saber si era a la zona. Revisa el motiu que ha escrit." })
   }
   // Fitxar fora de la zona: es diu clarament a la fila (i la fila es pinta rogenca) mentre no es revisi.
   if (!(Number(l.hours_out_of_area || 0) > 0) && teForaZona(l)) {
@@ -795,6 +808,7 @@ const filtres = [
   { clau: 'encurs', nom: 'Treballant ara', icona: '🟢', to: 'neutre', fn: l => !l.end_time && diaDe(l) === avui() },  // Qui és treballant ara (va entrar avui) i qui es va deixar la sortida un altre dia, per separat.
   { clau: 'perrevisar', nom: 'Per revisar', icona: '👀', to: 'groc', fn: l => l.status === 'pending' && !!l.end_time },
   { clau: 'marge', nom: "Fora d'horari seguit", icona: '⏰', to: 'taronja', fn: l => idsMarge.value.has(l.id) },
+  { clau: 'senseubicacio', nom: 'Sense ubicació (sense GPS)', icona: '📍', to: 'neutre', fn: l => l.status !== 'rejected' && zonaDesconeguda(l) && !!l.end_time },
   { clau: 'forazona', nom: 'Fora de zona', icona: '📍', to: 'vermell', fn: l => l.status !== 'rejected' && esForaZona(l) },
   { clau: 'forahorari', nom: "Fora d'horari per revisar", icona: '🕘', to: 'taronja', fn: l => l.status !== 'rejected' && horesForaHorari(l) > 0 },
   { clau: 'extra', nom: 'Hores extra sense aprovar', icona: '⏱', to: 'taronja', fn: l => Number(l.extra_hours_unauthorized || 0) > 0 && l.status !== 'rejected' },
@@ -1236,6 +1250,7 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-avisos li::before { content: '•'; margin-right: 6px; }
 .wl-avis-groc { color: #b45309; }
 .wl-avis-vermell { color: #b91c1c; }
+.wl-avis-neutre { color: #475569; }
 .wl-ok { font-size: .78rem; color: #15803d; }
 .wl-motiu { font-size: .78rem; font-weight: 500; }
 .wl-cal-revisar { font-size: .74rem; font-weight: 700; margin-bottom: 3px; }

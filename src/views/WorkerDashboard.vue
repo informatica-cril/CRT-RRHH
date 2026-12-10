@@ -854,7 +854,7 @@ import { useAuthStore } from '../stores/auth'
 import { useWorkLogStore } from '../stores/workLog'
 import { db } from '../services/db'
 import { TILE_URL, TILE_ATTRIBUTION, TILE_MAX_ZOOM } from '../config/geo'
-import { getCurrentPosition, posicioRapida, checkUserLocation, BARCELONA_POSTAL_CODES, VALLES_MUNICIPALITIES } from '../services/geolocation'
+import { getCurrentPosition, posicioRapida, afinaPosicio, checkUserLocation, carregaGeoCodisExtres, BARCELONA_POSTAL_CODES, VALLES_MUNICIPALITIES } from '../services/geolocation'
 import { Capacitor } from '@capacitor/core'
 import { getPolygon } from '../services/geoPolygonService'
 import { auditLog } from '../services/audit'
@@ -1498,8 +1498,9 @@ async function confirmRestartWithAuth() {
 
 async function doStartWorkday() {
   try {
-    const pos = await getCurrentPosition()
-    await workLogStore.startWorkday(pos.lat, pos.lng)
+    // Si la posició és poc precisa (dins del centre), es torna a provar una vegada abans de fitxar.
+    const pos = await afinaPosicio(await getCurrentPosition())
+    await workLogStore.startWorkday(pos.lat, pos.lng, null, null, pos.accuracy)
     await nextTick()
     setTimeout(initWorkerMap, 500)
     startBreakCheckTimer()
@@ -1562,7 +1563,7 @@ async function acabaJornada(pos, justificacio, gpsError) {
   const logId = workLogStore.currentLog?.id
   isFinishing.value = true
   try {
-    await workLogStore.endWorkday(pos?.lat || null, pos?.lng || null, justificacio, gpsError)
+    await workLogStore.endWorkday(pos?.lat || null, pos?.lng || null, justificacio, gpsError, pos?.accuracy ?? null)
   } catch (e) {
     alert('No s\'ha pogut fitxar la sortida. Torna-ho a provar.')
     isFinishing.value = false
@@ -1590,7 +1591,7 @@ async function endWorkday() {
   // molta gent marxava sense que la sortida s'acabés de registrar.
   isFinishing.value = true
   let pos = null
-  try { pos = (await posicioRapida(4000)) || lastKnownPos.value } catch (e) { pos = lastKnownPos.value }
+  try { pos = await afinaPosicio((await posicioRapida(4000)) || lastKnownPos.value, 5000) } catch (e) { pos = lastKnownPos.value }
   isFinishing.value = false
   if (!pos?.lat) {
     // Sense ubicació: es demana el motiu, com a l'entrada. La jornada continua oberta fins que es confirma.
@@ -1793,7 +1794,7 @@ async function verdicteZona() {
   try {
     const pos = await getCurrentPosition()
     const assignment = await db.getActiveCpAssignment(authStore.userId)
-    const result = await checkUserLocation(authStore.user, assignment, pos.lat, pos.lng)
+    const result = await checkUserLocation(authStore.user, assignment, pos.lat, pos.lng, pos.accuracy)
     return { location_match: !!result.valid }
   } catch (e) {
     return {}
@@ -1806,9 +1807,9 @@ async function checkLocation() {
   locationText.value = 'Verificant ubicació...'
   senseUbicacio.value = false
   try {
-    const pos = await getCurrentPosition()
+    const pos = await afinaPosicio(await getCurrentPosition())
     const assignment = await db.getActiveCpAssignment(authStore.userId)
-    const result = await checkUserLocation(authStore.user, assignment, pos.lat, pos.lng)
+    const result = await checkUserLocation(authStore.user, assignment, pos.lat, pos.lng, pos.accuracy)
     
     // Sense centre ni zona assignats: es pot fitxar, però no és «ubicació vàlida» (no hi ha res a comparar).
     if (result.senseZona) {

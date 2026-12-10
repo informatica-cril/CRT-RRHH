@@ -137,7 +137,8 @@
               <span class="segment-status" :class="'status-' + seg.status">{{ etiqueta('tram', seg.status) }}</span>
             </div>
             <div class="seg-xips">
-              <span class="seg-xip" :class="seg.in_zone ? 'xip-ok' : 'xip-ko'">{{ seg.in_zone ? '✓ Dins de la zona' : '✕ Fora de la zona' }}</span>
+              <span v-if="!seg.in_zone && zonaSegDesconeguda(seg)" class="seg-xip xip-neutre" title="S'ha fitxat sense GPS: no es pot saber si era a la zona">📍 Sense ubicació</span>
+              <span v-else class="seg-xip" :class="seg.in_zone ? 'xip-ok' : 'xip-ko'">{{ seg.in_zone ? '✓ Dins de la zona' : '✕ Fora de la zona' }}</span>
               <span class="seg-xip" :class="seg.in_schedule ? 'xip-ok' : 'xip-ko'">{{ seg.in_schedule ? "✓ Dins de l'horari" : "✕ Fora de l'horari" }}</span>
               <!-- Transparència simètrica (C5 EIPD): el treballador veu la distància
                    mesurada i el radi aplicat en cada marcatge -->
@@ -315,6 +316,20 @@ const coordsVisibles = computed(() => !!workLog.value && 'start_location_lat' in
 // Posició d'inici o fi d'un tram. Si el tram no en té però comença amb l'entrada (o acaba amb la
 // sortida), és la del fitxatge: abans els trams dins d'horari es creaven sense cap posició.
 const mateixMoment = (a, b) => !!a && !!b && String(a).slice(0, 19) === String(b).slice(0, 19)
+// El tram hereta el veredicte de la darrera marca que l'obre (entrada o pausa amb veredicte), com al servidor.
+// Si aquesta marca no en té (sense GPS), no és «fora de zona»: no es pot saber.
+function zonaSegDesconeguda(seg) {
+  const w = workLog.value || {}
+  const t = (x) => (x ? new Date(String(x).replace(' ', 'T')).getTime() : NaN)
+  const marques = [[t(w.start_time), w.start_location_match]]
+  if (w.break_start_location_match != null) marques.push([t(w.break_start_time), w.break_start_location_match])
+  if (w.break_end_location_match != null) marques.push([t(w.break_end_time), w.break_end_location_match])
+  const ini = t(seg.start_time)
+  let v = marques[0][1]
+  for (const [mt, mv] of marques.sort((a, b) => a[0] - b[0])) if (!(mt > ini)) v = mv
+  return v === null || v === undefined
+}
+
 function posicio(seg, quina) {
   const w = workLog.value || {}
   if (quina === 'inici') {
