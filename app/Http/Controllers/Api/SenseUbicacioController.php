@@ -59,6 +59,11 @@ class SenseUbicacioController extends Controller
         $persones = $marques->map(function ($m, $uid) use ($totals, $noms) {
             $fitxatges = $m->pluck('work_log_id')->unique()->count();
             $total = max((int) ($totals[$uid] ?? 0), $fitxatges);
+            // Un fitxatge per estat (status de work_logs), no per marca: és el que hi ha per revisar de debò.
+            $perFitxatge = $m->groupBy('work_log_id')->map(fn ($g) => $g->first()->status);
+            $pendents = $perFitxatge->filter(fn ($s) => $s === 'pending')->count();
+            $aprovats = $perFitxatge->filter(fn ($s) => $s === 'approved')->count();
+            $rebutjats = $perFitxatge->filter(fn ($s) => $s === 'rejected')->count();
 
             return [
                 'user_id' => (int) $uid, 'name' => $noms[$uid]->name ?? '—', 'work_type' => $noms[$uid]->work_type ?? null,
@@ -68,8 +73,10 @@ class SenseUbicacioController extends Controller
                 'fitxatges_sense_motiu' => $m->groupBy('work_log_id')->filter(fn ($g) => $g->contains(fn ($x) => self::esAutomatica($x->comment)))->count(),
                 'fitxatges_sense' => $fitxatges, 'fitxatges_total' => $total,
                 'pct' => $total ? round($fitxatges * 100 / $total) : 0,
+                'pendents' => $pendents, 'aprovats' => $aprovats, 'rebutjats' => $rebutjats,
             ];
-        })->sortByDesc('pct')->values();
+            // Primer qui té més fitxatges pendents de revisar; a igualtat, el % més alt.
+        })->sort(fn ($a, $b) => $b['pendents'] <=> $a['pendents'] ?: $b['pct'] <=> $a['pct'])->values();
 
         return response()->json(['des' => $des, 'fins' => $fins, 'persones' => $persones]);
     }

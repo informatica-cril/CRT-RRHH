@@ -12,17 +12,22 @@
     </div>
 
     <div v-if="!carregant && persones.length" class="su-filtres">
+      <button v-for="f in FILTRES_ESTAT" :key="f[0]" type="button" class="su-filtre" :class="{ actiu: filtreEstat === f[0] }" @click="filtreEstat = f[0]">{{ f[1] }}</button>
+    </div>
+    <div v-if="!carregant && persones.length" class="su-filtres su-filtres-sec">
       <button v-for="f in FILTRES" :key="f[0]" type="button" class="su-filtre" :class="{ actiu: filtre === f[0] }" @click="filtre = f[0]">{{ f[1] }}</button>
     </div>
 
     <div v-if="carregant" class="card su-buit">Carregant…</div>
     <div v-else-if="!persones.length" class="card su-buit">✓ Ningú ha fitxat sense ubicació en aquestes dates.</div>
+    <div v-else-if="!personesVisibles.length" class="card su-buit">✓ Res pendent de revisar amb aquest filtre.</div>
 
     <div v-else class="card su-taula-card">
       <table class="table su-taula">
         <thead>
           <tr>
             <th>Persona</th>
+            <th class="num" title="Fitxatges sense ubicació que encara no s'han revisat">⏳ Pendents</th>
             <th class="num">Sense ubicació</th>
             <th class="num">Fitxatges</th>
             <th>%</th>
@@ -33,8 +38,9 @@
         </thead>
         <tbody>
           <template v-for="p in personesVisibles" :key="p.user_id">
-            <tr :class="nivell(p.pct)">
+            <tr :class="[nivell(p.pct), { 'su-revisat': !p.pendents }]">
               <td><b>{{ p.name }}</b><small v-if="MODALITATS[p.work_type]" class="text-muted"> · {{ MODALITATS[p.work_type] }}</small></td>
+              <td class="num"><span v-if="p.pendents" class="su-n pendent">{{ p.pendents }}</span><span v-else class="su-tot-ok">✓ Res a revisar</span></td>
               <td class="num"><b>{{ p.fitxatges_sense }}</b></td>
               <td class="num">{{ p.fitxatges_total }}</td>
               <td>
@@ -46,10 +52,10 @@
               <td><button class="btn btn-outline btn-sm" @click="obre(p)">{{ obert === p.user_id ? 'Amagar' : 'Veure dies' }}</button></td>
             </tr>
             <tr v-if="obert === p.user_id" class="su-detall">
-              <td colspan="7">
+              <td colspan="8">
                 <div v-if="carregantDetall" class="text-muted">Carregant…</div>
                 <div v-else-if="!diesVisibles.length" class="text-muted">Cap dia amb aquest filtre.</div>
-                <div v-for="d in diesVisibles" :key="d.work_log_id" class="su-dia" :class="d.senseMotiu ? 'falta' : 'ok'">
+                <div v-for="d in diesVisibles" :key="d.work_log_id" class="su-dia" :class="[d.senseMotiu ? 'falta' : 'ok', { 'su-ja-revisat': d.status !== 'pending' }]">
                   <div class="su-dia-cap">
                     <b>{{ d.date.split('-').reverse().join('/') }}</b>
                     <span class="text-muted">{{ d.inici || '—' }} → {{ d.final || '—' }}</span>
@@ -67,7 +73,7 @@
           </template>
         </tbody>
       </table>
-      <p class="text-small text-muted su-peu">🔴 Més del 30% · 🟠 Entre el 15% i el 30%. Prem «Veure dies» per veure cada fitxatge i el motiu.</p>
+      <p class="text-small text-muted su-peu">🔴 Més del 30% · 🟠 Entre el 15% i el 30%. Un cop un fitxatge s'aprova o es rebutja, ja no cal tornar-hi: per això per defecte només es veuen els «Pendents de revisar». Prem «Veure dies» per veure cada fitxatge i el motiu.</p>
     </div>
   </div>
 </template>
@@ -89,14 +95,19 @@ const detall = ref([])
 const carregantDetall = ref(false)
 const FILTRES = [['tots', 'Tots'], ['sense', '✕ Només sense motiu'], ['amb', '✓ Només amb motiu']]
 const filtre = ref('tots')
+// El que cal mirar de debò és qui té fitxatges PENDENTS de revisar; un cop aprovat o rebutjat, ja no compta per res.
+const FILTRES_ESTAT = [['tots', 'Tots'], ['pendent', '⏳ Pendents de revisar'], ['aprovat', '✓ Aprovats'], ['rebutjat', '✕ Rebutjats']]
+const filtreEstat = ref('pendent')
 const ESTATS = { pending: 'Pendent', approved: 'Aprovat', rejected: 'Rebutjat', active: 'En curs' }
 const NOMS_MARCA = { inici: 'Entrada', final: 'Sortida' }
 
 // Fitxatges amb i sense motiu (si el servidor encara no envia el recompte nou, s'aproxima per marques).
 const senseMotiu = (p) => p.fitxatges_sense_motiu ?? Math.min(p.automatiques, p.fitxatges_sense)
 const ambMotiu = (p) => p.fitxatges_sense - senseMotiu(p)
+const comptaEstat = (p, e) => (e === 'pendent' ? p.pendents : e === 'aprovat' ? p.aprovats : p.rebutjats)
 const personesVisibles = computed(() => persones.value.filter(p =>
-  filtre.value === 'tots' || (filtre.value === 'sense' ? senseMotiu(p) > 0 : ambMotiu(p) > 0)))
+  (filtre.value === 'tots' || (filtre.value === 'sense' ? senseMotiu(p) > 0 : ambMotiu(p) > 0)) &&
+  (filtreEstat.value === 'tots' || (comptaEstat(p, filtreEstat.value) || 0) > 0)))
 
 // Les marques agrupades per fitxatge: un dia = una fila, amb l'entrada i la sortida a sota.
 const dies = computed(() => {
@@ -112,8 +123,10 @@ const dies = computed(() => {
     senseMotiu: d.marques.some(m => m.automatica),
   })).sort((a, b) => b.date.localeCompare(a.date) || b.work_log_id - a.work_log_id)
 })
+const ESTAT_CLAU = { pending: 'pendent', approved: 'aprovat', rejected: 'rebutjat' }
 const diesVisibles = computed(() => dies.value.filter(d =>
-  filtre.value === 'tots' || (filtre.value === 'sense' ? d.senseMotiu : !d.senseMotiu)))
+  (filtre.value === 'tots' || (filtre.value === 'sense' ? d.senseMotiu : !d.senseMotiu)) &&
+  (filtreEstat.value === 'tots' || ESTAT_CLAU[d.status] === filtreEstat.value)))
 
 const nivell = (pct) => (pct > 30 ? 'alt' : pct >= 15 ? 'mig' : '')
 const qs = () => `des=${des.value}&fins=${fins.value}`
@@ -154,12 +167,18 @@ tr.mig .su-barra i { background: #ea580c; }
 tr:not(.alt):not(.mig) .su-barra i { background: #94a3b8; }
 .su-pct { font-weight: 700; }
 .su-detall td { background: var(--color-bg); }
-.su-filtres { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.su-filtres { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.su-filtres-sec { margin-bottom: 12px; }
 .su-filtre { border: 1px solid var(--color-border); background: var(--color-bg-card); border-radius: 999px; padding: 6px 14px; font-size: .85rem; cursor: pointer; }
 .su-filtre.actiu { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
 .su-n { font-weight: 700; border-radius: 99px; padding: 1px 8px; }
 .su-n.auto { background: #fee2e2; color: #991b1b; }
 .su-n.escrit { background: #e0f2fe; color: #075985; }
+.su-n.pendent { background: #fef9c3; color: #854d0e; }
+.su-tot-ok { color: var(--color-success, #16a34a); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.su-taula tr.su-revisat { opacity: .55; }
+.su-taula tr.su-revisat:hover { opacity: 1; }
+.su-dia.su-ja-revisat { opacity: .6; }
 .su-dia { background: var(--color-bg-card); border: 1px solid var(--color-border-light, #e5e7eb); border-left: 4px solid #94a3b8; border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
 .su-dia.falta { border-left-color: #dc2626; }
 .su-dia.ok { border-left-color: #0284c7; }
