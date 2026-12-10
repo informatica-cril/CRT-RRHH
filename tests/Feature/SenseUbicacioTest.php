@@ -51,6 +51,10 @@ class SenseUbicacioTest extends TestCase
 
         $detall = $this->getJson("/api/v1/work-logs/sense-ubicacio/{$a->id}")->assertOk()->json();
         $this->assertCount(2, $detall);
+        $this->assertSame(1, $anna['fitxatges_sense_motiu']);
+        $escrit = collect($detall)->firstWhere('automatica', false);
+        $this->assertSame(['inici', 'Sense senyal o cobertura: era al soterrani del pacient', '08:00', '15:00'],
+            [$escrit['marca'], $escrit['motiu'], $escrit['inici'], $escrit['final']]);
 
         $avis = collect($this->getJson('/api/v1/notificacions')->json('items'))->firstWhere('tipus', 'sense_ubicacio');
         $this->assertSame('3 fitxatges sense ubicació', $avis['titol']);

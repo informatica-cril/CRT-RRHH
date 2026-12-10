@@ -34,6 +34,7 @@ class SenseUbicacioController extends Controller
             ->whereDate('work_logs.date', '>=', $des)->whereDate('work_logs.date', '<=', $fins)
             ->when($userId, fn ($q) => $q->where('work_logs.user_id', $userId))
             ->get(['work_log_modifications.work_log_id', 'work_logs.user_id', 'work_logs.date', 'work_logs.status',
+                'work_logs.start_time', 'work_logs.end_time',
                 'work_log_modifications.comment', 'work_log_modifications.created_at']);
     }
 
@@ -63,6 +64,8 @@ class SenseUbicacioController extends Controller
                 'user_id' => (int) $uid, 'name' => $noms[$uid]->name ?? '—', 'work_type' => $noms[$uid]->work_type ?? null,
                 'marques' => $m->count(),
                 'automatiques' => $m->filter(fn ($x) => self::esAutomatica($x->comment))->count(),
+                // En fitxatges (no en marques): «sense motiu» si alguna marca d'aquell dia no en té.
+                'fitxatges_sense_motiu' => $m->groupBy('work_log_id')->filter(fn ($g) => $g->contains(fn ($x) => self::esAutomatica($x->comment)))->count(),
                 'fitxatges_sense' => $fitxatges, 'fitxatges_total' => $total,
                 'pct' => $total ? round($fitxatges * 100 / $total) : 0,
             ];
@@ -81,6 +84,26 @@ class SenseUbicacioController extends Controller
             'status' => $m->status,
             'automatica' => self::esAutomatica($m->comment),
             'text' => $m->comment,
+            'marca' => self::marca($m->comment),
+            'motiu' => self::motiu($m->comment),
+            'inici' => $m->start_time ? substr((string) $m->start_time, 11, 5) : null,
+            'final' => $m->end_time ? substr((string) $m->end_time, 11, 5) : null,
         ]));
+    }
+
+    /** «inici», «final» o el context que hi hagi entre parèntesis (pausa…). */
+    private static function marca(?string $c): string
+    {
+        if (preg_match('/^Registre manual sense GPS \(([^)]*)\)/u', (string) $c, $x)) {
+            return str_starts_with($x[1], 'inici') ? 'inici' : (str_starts_with($x[1], 'final') ? 'final' : $x[1]);
+        }
+
+        return '';
+    }
+
+    /** El que ha escrit la persona (sense «Registre manual…» ni el text de l'anotació automàtica). */
+    private static function motiu(?string $c): string
+    {
+        return trim((string) preg_replace('/^Registre manual sense GPS \([^)]*\):\s*/u', '', (string) $c));
     }
 }
