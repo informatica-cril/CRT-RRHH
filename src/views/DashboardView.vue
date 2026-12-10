@@ -1038,7 +1038,9 @@ const seccionsMenu = computed(() => {
   const seccions = [
     { titol: 'Avui', entrades: [
       ...e("Safata d'avisos", 'El que espera una decisió teva', '/safata', '📥', a.isStaff),
+      ...e('Canvis de zona o horari', 'Propostes de la domiciliària per acceptar o rebutjar', '/canvis', '🔁', a.isAdmin || a.isHr),
       ...e('Incidències', 'Els problemes que explica la plantilla', '/incidencies', '🛎️', a.isAdmin || a.isHr),
+      ...e('Missatges', 'El xat: escriure a una persona o a un grup', '/worker/chat', '💬', a.isAdmin),
     ] },
     { titol: 'Temps de treball', entrades: [
       ...e('Fitxatges', 'Entrades i sortides; revisa les que no quadren', '/work-logs', '⏱'),
