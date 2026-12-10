@@ -35,7 +35,7 @@
       <button v-for="f in filtresPrincipals" :key="f.clau" type="button" class="wl-filtre"
         :class="{ actiu: vista === f.clau }" @click="vista = f.clau">
         <span>{{ f.icona }}</span> {{ f.nom }}
-        <span v-if="f.clau === 'perrevisar'" class="wl-n" :class="{ zero: !recomptes.perrevisar }">{{ recomptes.perrevisar || 0 }}</span>
+        <span v-if="f.clau === 'perrevisar' || f.clau === 'tard'" class="wl-n" :class="{ zero: !recomptes[f.clau] }">{{ recomptes[f.clau] || 0 }}</span>
       </button>
       <select class="form-select wl-motiu-sel" :class="{ actiu: vistaEsMotiu }" :value="vistaEsMotiu ? vista : ''"
         aria-label="Filtrar per motiu" @change="vista = $event.target.value || 'perrevisar'">
@@ -800,7 +800,7 @@ const filtres = [
   { clau: 'extra', nom: 'Hores extra sense aprovar', icona: '⏱', to: 'taronja', fn: l => Number(l.extra_hours_unauthorized || 0) > 0 && l.status !== 'rejected' },
   { clau: 'sensesortida', nom: "Sense sortida d'altres dies", icona: '🕒', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !l.declaracio_sortida },
   { clau: 'sortidadeclarada', nom: 'Sortida declarada per aplicar', icona: '📝', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !!l.declaracio_sortida },
-  { clau: 'tard', nom: 'Entrada tard (més de 15 min)', icona: '⏰', to: 'vermell', fn: l => l.status !== 'rejected' && Number(l.retard_min || 0) > 0 },
+  { clau: 'tard', nom: 'Tard +15 min', icona: '⏰', to: 'vermell', fn: l => l.status !== 'rejected' && Number(l.retard_min || 0) > 0 },
   { clau: 'llargs', nom: 'Més de 14 h', icona: '⚠️', to: 'vermell', fn: l => l.status !== 'rejected' && esLlarg(l) },
   { clau: 'aprovats', nom: 'Aprovats', icona: '✅', to: 'verd', fn: l => l.status === 'approved' },
   { clau: 'rebutjats', nom: 'Rebutjats', icona: '❌', to: 'neutre', fn: l => l.status === 'rejected' },
@@ -1077,7 +1077,7 @@ async function fullMensual(format) {
 }
 
 // Pestanyes principals i motius (desplegable). Un motiu només surt si té files, o si és el que està triat.
-const CLAUS_PRINCIPALS = ['perrevisar', 'aprovats', 'rebutjats', 'tots']
+const CLAUS_PRINCIPALS = ['perrevisar', 'aprovats', 'rebutjats', 'tots', 'tard']
 const filtresPrincipals = computed(() => CLAUS_PRINCIPALS.map(c => filtres.find(f => f.clau === c)))
 const vistaEsMotiu = computed(() => !CLAUS_PRINCIPALS.includes(vista.value))
 const motiusVisibles = computed(() => filtres
