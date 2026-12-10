@@ -524,15 +524,30 @@ async function openConversation(conv) {
   activeConversation.value = conv
   newMessage.value = ''
   pendingFile.value = null
-  await loadMessages()
+  activeMessages.value = []
+  await loadMessages(true)
   await db.markMessagesRead(conv.id, authStore.userId)
   unreadCounts.value[conv.id] = 0
 }
 
-async function loadMessages() {
+// Només baixa al final quan toca: en obrir la conversa, en enviar, o si ja eres al final i en arriba un de nou.
+// Abans baixava cada 8 segons i, amb un missatge llarg, t'arrossegava mentre el llegies (sobretot al mòbil).
+// Si l'últim missatge és més alt que la pantalla, es mostra pel PRINCIPI, no pel final.
+async function loadMessages(forcar = false) {
   if (!activeConversation.value) return
+  const c = messagesContainer.value
+  const alFinal = !c || c.scrollHeight - c.scrollTop - c.clientHeight < 80
+  const abans = activeMessages.value.length
   activeMessages.value = await db.getChatMessages(activeConversation.value.id)
-  nextTick(() => { if (messagesContainer.value) messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight })
+  if (!forcar && !(alFinal && activeMessages.value.length > abans)) return
+  nextTick(() => {
+    const cont = messagesContainer.value
+    if (!cont) return
+    const files = cont.querySelectorAll('.chat-msg')
+    const ultim = files[files.length - 1]
+    if (ultim && ultim.offsetHeight > cont.clientHeight - 40) cont.scrollTop = ultim.offsetTop - cont.offsetTop - 12
+    else cont.scrollTop = cont.scrollHeight
+  })
 }
 
 async function sendMessage() {
@@ -545,7 +560,7 @@ async function sendMessage() {
       type: pendingFile.value?.type || 'text', file_data: pendingFile.value?.data || null, file_name: pendingFile.value?.name || null
     })
     newMessage.value = ''; pendingFile.value = null; demanaConfirmacio.value = false
-    await loadMessages()
+    await loadMessages(true)
     lastMessages.value[activeConversation.value.id] = activeMessages.value[activeMessages.value.length - 1]
   } catch (e) { console.error(e) }
 }
