@@ -65,13 +65,14 @@
         <div style="flex:1;min-width:240px;">
           <div style="font-weight:700;margin-bottom:4px;">La ubicació està desactivada</div>
           <div class="text-small text-muted" style="line-height:1.55;">
-            Pots registrar la jornada igualment: en iniciar-la se't demanarà una justificació
-            escrita i quedarà pendent de revisió. La resta de l'aplicació —nòmines,
+            Encén el GPS (ubicació) i prem «Refrescar la pàgina». Si no pots, en fitxar se't demanarà
+            el motiu per escrit i RRHH ho revisarà. La resta de l'aplicació —nòmines,
             sol·licituds, documents i notificacions— la pots fer servir amb normalitat.
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button class="btn btn-primary" @click="checkNativeGeo">Ja l'he activat — Reintentar</button>
+          <button class="btn btn-primary" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
+          <button class="btn btn-outline" @click="checkNativeGeo">Ja l'he activat — Reintentar</button>
           <button class="btn btn-outline" @click="geoAvisTancat = true">Ara no</button>
         </div>
       </div>
@@ -219,6 +220,7 @@ const nativeGeoDenied = ref(false)
 // L'avís es pot apartar per treballar; torna a sortir a cada sessió mentre no hi hagi ubicació.
 const geoAvisTancat = ref(false)
 
+const refrescaPagina = () => window.location.reload()
 async function checkNativeGeo() {
   if (!authStore.isAuthenticated || !potFitxar.value) return
 

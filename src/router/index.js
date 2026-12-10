@@ -346,6 +346,13 @@ const routes = [
     meta: { requiresAuth: true, requiresWorker: true }
   },
   {
+    // Fitxatges sense ubicació per persona (RRHH i Superior)
+    path: '/sense-ubicacio',
+    name: 'sense-ubicacio',
+    component: () => import('../views/SenseUbicacioView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
     path: '/canvis',
     name: 'canvis',
     component: () => import('../views/CanvisView.vue'),

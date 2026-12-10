@@ -59,6 +59,17 @@
                 Demanar autorització o posar codi
               </button>
             </div>
+            <!-- Sense ubicació o fora de zona: avís gran amb un botó per refrescar (a la tauleta molta gent no sap com fer-ho) -->
+            <div v-if="locationStatus === 'invalid'" class="avis-ubicacio" role="alert">
+              <div class="avis-ubicacio-titol">📍 {{ senseUbicacio ? 'Sense ubicació' : 'No ets a la teva zona' }}</div>
+              <div class="avis-ubicacio-text">{{ senseUbicacio
+                ? "Encén el GPS (ubicació) de la tauleta o del mòbil i prem «Refrescar la pàgina»."
+                : "Si ja hi ets, espera uns segons i prem «Refrescar la pàgina». Si fitxes fora de zona, RRHH ho revisarà." }}</div>
+              <div class="avis-ubicacio-botons">
+                <button type="button" class="btn avis-ubicacio-refresca" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
+                <button type="button" class="btn btn-outline btn-sm" @click="checkLocation">Tornar a comprovar</button>
+              </div>
+            </div>
             <div class="location-status mb-md" :class="locationClass" style="display:inline-flex;margin:8px auto;">
               <span class="location-dot" :class="locationClass"></span>
               {{ locationText }}
@@ -687,8 +698,13 @@
     <div v-if="showManualRegModal" class="modal-overlay" style="z-index:100002;">
       <div class="modal" style="max-width:380px;">
         <div class="modal-body" style="padding:20px;">
-          <h3 style="margin-bottom:8px;">📍 GPS no activat</h3>
-          <p class="text-small" style="margin-bottom:12px;">Cap problema: <strong>la teva feina no s'atura</strong>. El registre es farà en <strong>mode manual amb justificació</strong> (queda anotat, mai en contra teva).</p>
+          <h3 style="margin-bottom:8px;">📍 {{ manualRegCausa === 'senyal' ? 'No trobem la teva ubicació' : 'GPS no activat' }}</h3>
+          <p v-if="manualRegCausa === 'senyal'" class="text-small" style="margin-bottom:10px;">
+            Comprova que el <strong>GPS (ubicació)</strong> està encès i prem <strong>«Refrescar la pàgina»</strong>.
+            Si no pots, explica per què i el fitxatge de {{ manualRegMarca === 'sortida' ? 'sortida' : 'entrada' }} es guardarà igualment. <strong>RRHH ho revisarà.</strong>
+          </p>
+          <p v-else class="text-small" style="margin-bottom:12px;">Cap problema: <strong>la teva feina no s'atura</strong>. El registre es farà en <strong>mode manual amb justificació</strong> (queda anotat, mai en contra teva).</p>
+          <button v-if="manualRegCausa === 'senyal'" class="btn btn-primary" style="width:100%;margin-bottom:12px;font-size:1rem;padding:12px;" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
           <select v-model="manualRegMotiu" class="form-input" style="margin-bottom:8px;width:100%;">
             <option>Tauleta d'empresa robada o extraviada — ús del dispositiu personal</option>
             <option>Sense senyal o cobertura</option>
@@ -702,7 +718,7 @@
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button class="btn btn-outline" @click="showManualRegModal = false">Cancel·lar</button>
-            <button class="btn btn-primary" @click="confirmManualReg" :disabled="manualRegText.trim().length < 15">Registrar manualment</button>
+            <button class="btn" :class="manualRegCausa === 'senyal' ? 'btn-outline' : 'btn-primary'" @click="confirmManualReg" :disabled="!manualRegMotiu || manualRegText.trim().length < 15">{{ manualRegCausa === 'senyal' ? 'Fitxar sense ubicació' : 'Registrar manualment' }}</button>
           </div>
         </div>
       </div>
@@ -1156,6 +1172,7 @@ function horariDia(offset) {
   return { etiqueta, data, horari, motiu: '', avui: offset === 0 }
 }
 const locationStatus = ref('checking'), locationText = ref('')
+const senseUbicacio = ref(false)   // no hi ha posició (GPS apagat o sense senyal), no és «fora de zona»
 const lastKnownPos = ref(null)
 const locationClass = computed(() => locationStatus.value)
 
@@ -1497,9 +1514,11 @@ async function doStartWorkday() {
         alert('🔒 Aquest és un dispositiu d\'empresa: la ubicació és obligatòria i no es pot desactivar. Reactiva-la o contacta amb coordinació.')
         return
       }
-      showManualRegModal.value = true
+      obreRegistreManual('entrada', 'denegat')
     } else {
-      await startManualWorkday('GPS no disponible (sense senyal o error del sensor) — anotació automàtica', 'unavailable')
+      // GPS apagat o sense senyal: abans s'anotava sol i sense preguntar (apagar el GPS sortia «gratis»).
+      // Ara també es demana el motiu; el fitxatge es guarda igualment (EIPD §6.4) i RRHH en rep l'avís.
+      obreRegistreManual('entrada', 'senyal')
     }
   }
 }
@@ -1508,13 +1527,25 @@ async function doStartWorkday() {
 const showManualRegModal = ref(false)
 const manualRegMotiu = ref("Tauleta d'empresa robada o extraviada — ús del dispositiu personal")
 const manualRegText = ref('')
+const manualRegMarca = ref('entrada')   // entrada | sortida
+const manualRegCausa = ref('denegat')   // denegat (permís) | senyal (GPS apagat, sense senyal)
+function obreRegistreManual(marca, causa) {
+  manualRegMarca.value = marca
+  manualRegCausa.value = causa
+  manualRegMotiu.value = ''
+  manualRegText.value = ''
+  showManualRegModal.value = true
+}
+const refrescaPagina = () => window.location.reload()
 
 async function confirmManualReg() {
   // Justificació OBLIGATÒRIA amb mínim de caràcters (el servidor també ho força)
   if (manualRegText.value.trim().length < 15) return
   const just = `${manualRegMotiu.value}: ${manualRegText.value.trim()}`
+  const error = manualRegCausa.value === 'senyal' ? 'unavailable' : 'denied'
   showManualRegModal.value = false
-  await startManualWorkday(just)
+  if (manualRegMarca.value === 'sortida') await acabaJornada(null, just, error)
+  else await startManualWorkday(just, error)
 }
 
 async function startManualWorkday(justificacio, gpsError = 'denied') {
@@ -1524,6 +1555,24 @@ async function startManualWorkday(justificacio, gpsError = 'denied') {
   } catch (e) {
     alert('No s\'ha pogut registrar la jornada. Torna-ho a provar o avisa coordinació.')
   }
+}
+
+// Tanca la jornada (amb posició, o sense i amb el motiu escrit) i fa el que ve després de fitxar la sortida.
+async function acabaJornada(pos, justificacio, gpsError) {
+  const logId = workLogStore.currentLog?.id
+  isFinishing.value = true
+  try {
+    await workLogStore.endWorkday(pos?.lat || null, pos?.lng || null, justificacio, gpsError)
+  } catch (e) {
+    alert('No s\'ha pogut fitxar la sortida. Torna-ho a provar.')
+    isFinishing.value = false
+    return
+  }
+  isFinishing.value = false
+  stopBreakCheckTimer()
+  overtimeAlertDismissed.value = false
+  if (!workLogStore.isWorking) await aplicaCodiExtra(logId)
+  carregaSaldoMinuts()
 }
 
 async function endWorkday() {
@@ -1536,31 +1585,19 @@ async function endWorkday() {
   if (pvSortida && pvSortida.delta < 0) {
     if (!await confirma(`Segur que vols finalitzar la jornada ${-pvSortida.delta} min abans de la teva hora de sortida? Aquests minuts es descomptaran del teu saldo de minuts (ara: ${fmtSaldo(pvSortida.saldo)}; quedaria en ${fmtSaldo(pvSortida.saldo_previst)}).`)) return
   }
+  // Posició sense fer esperar: la que el dispositiu ja té (fins a 2 min) o una de nova, la primera
+  // que arribi i com a màxim 4 s. Abans s'esperava una posició nova d'alta precisió fins a 6 s i
+  // molta gent marxava sense que la sortida s'acabés de registrar.
   isFinishing.value = true
-  const logId = workLogStore.currentLog?.id
-  try {
-    // Posició sense fer esperar: la que el dispositiu ja té (fins a 2 min) o una de nova, la primera
-    // que arribi i com a màxim 4 s. Abans s'esperava una posició nova d'alta precisió fins a 6 s i
-    // molta gent marxava sense que la sortida s'acabés de registrar.
-    const pos = (await posicioRapida(4000)) || lastKnownPos.value
-
-    await workLogStore.endWorkday(pos?.lat || null, pos?.lng || null,
-      pos?.lat ? null : 'GPS no disponible al tancament de jornada — anotació automàtica',
-      pos?.lat ? null : 'unavailable')
-    stopBreakCheckTimer()
-  } catch (err) {
-    console.error('Error finalitzant jornada:', err)
-    const lk = lastKnownPos.value
-    await workLogStore.endWorkday(lk?.lat || null, lk?.lng || null,
-      lk?.lat ? null : 'GPS no disponible al tancament de jornada — anotació automàtica',
-      lk?.lat ? null : 'unavailable')
-  } finally {
-    isFinishing.value = false
-    stopBreakCheckTimer()
+  let pos = null
+  try { pos = (await posicioRapida(4000)) || lastKnownPos.value } catch (e) { pos = lastKnownPos.value }
+  isFinishing.value = false
+  if (!pos?.lat) {
+    // Sense ubicació: es demana el motiu, com a l'entrada. La jornada continua oberta fins que es confirma.
+    obreRegistreManual('sortida', 'senyal')
+    return
   }
-  overtimeAlertDismissed.value = false
-  if (!workLogStore.isWorking) await aplicaCodiExtra(logId)
-  carregaSaldoMinuts()
+  await acabaJornada(pos, null, null)
 }
 
 async function submitPermission() {
@@ -1767,6 +1804,7 @@ async function verdicteZona() {
 async function checkLocation() {
   locationStatus.value = 'checking'
   locationText.value = 'Verificant ubicació...'
+  senseUbicacio.value = false
   try {
     const pos = await getCurrentPosition()
     const assignment = await db.getActiveCpAssignment(authStore.userId)
@@ -1781,6 +1819,7 @@ async function checkLocation() {
     locationStatus.value = result.valid ? 'valid' : 'invalid'
     locationText.value = result.valid ? t('location_valid') : (result.message || t('location_invalid'))
   } catch (e) {
+    senseUbicacio.value = true
     if (e.code === 3) { // Timeout
       locationStatus.value = 'invalid'
       locationText.value = 'Buscant senyal GPS (massa temps d\'espera)...'
@@ -2235,4 +2274,9 @@ watch(() => activeTab.value, async (tab) => {
 .wd-linia-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-xip { font-size: .66rem; padding: 1px 7px; }
 .wd-data { min-width: 64px; font-weight: 600; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.avis-ubicacio { background: #fef2f2; border: 2px solid #dc2626; border-radius: 14px; padding: 14px 16px; margin: 10px auto; max-width: 460px; text-align: center; color: #7f1d1d; }
+.avis-ubicacio-titol { font-weight: 800; font-size: 1.15rem; margin-bottom: 4px; }
+.avis-ubicacio-text { font-size: .92rem; line-height: 1.45; margin-bottom: 10px; }
+.avis-ubicacio-botons { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.avis-ubicacio-refresca { background: #dc2626; color: #fff; font-size: 1.05rem; font-weight: 700; padding: 12px 22px; border-radius: 12px; border: 0; width: 100%; max-width: 320px; }
 </style>

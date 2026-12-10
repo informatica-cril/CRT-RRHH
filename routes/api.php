@@ -286,6 +286,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [WorkLogController::class, 'index'])->middleware('role:admin,coordinator,hr');
             // Excel del que es veu a la pantalla de registres (mes, persona i vista).
             Route::get('export', [\App\Http\Controllers\Api\WorkLogExportController::class, 'export'])->middleware('role:admin,coordinator,hr');
+            // Fitxatges sense ubicació per persona (qui ho fa molt més que la resta): només informa.
+            Route::get('sense-ubicacio', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'index'])->middleware('role:admin,hr');
+            Route::get('sense-ubicacio/{user}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'detall'])->middleware('role:admin,hr');
             // Full mensual d'una persona (PDF o Word) amb signatura de la persona i de l'empresa.
             Route::get('full-mensual', [\App\Http\Controllers\Api\FullMensualController::class, 'show'])->middleware('role:admin,coordinator,hr');
             // Aprovar una selecció de fitxatges d'una sola vegada.

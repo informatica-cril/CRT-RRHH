@@ -1044,6 +1044,7 @@ const seccionsMenu = computed(() => {
     ] },
     { titol: 'Temps de treball', entrades: [
       ...e('Fitxatges', 'Entrades i sortides; revisa les que no quadren', '/work-logs', '⏱'),
+      ...e('Sense ubicació', 'Qui fitxa sense GPS i quantes vegades', '/sense-ubicacio', '📍', a.isAdmin || a.isHr),
       ...e("Control d'hores", 'Hores complementàries i extres de cada persona', '/hours-control', '🕐', a.isStaff),
       ...e('Absències i permisos', 'Vacances, permisos i baixes per aprovar', '/absences', '📅'),
       ...e('Excedències', 'Temporades sense treballar', '/excedencies', '⏳'),

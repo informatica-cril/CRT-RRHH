@@ -103,6 +103,22 @@ class NotificacionsController extends Controller
             }
         }
 
+        // Marques sense ubicació d'avui i ahir: RRHH ho sap al moment i decideix si ho dona per bo.
+        if (in_array($u->role, ['admin', 'hr'], true)) {
+            $sense = \App\Models\WorkLogModification::with('workLog.user:id,name')->where('action', 'registre_manual')
+                ->where('created_at', '>=', $ara->copy()->subDay()->startOfDay())->orderByDesc('id')->get();
+            if ($sense->isNotEmpty()) {
+                $qui = $sense->map(fn ($m) => $m->workLog?->user?->name)->filter()->unique()->values();
+                $mes = $qui->count() - 3;
+                $items[] = [
+                    'id' => 'sense-ubicacio-' . $sense->first()->id, 'tipus' => 'sense_ubicacio', 'nivell' => 'urgent',
+                    'titol' => $sense->count() === 1 ? 'Un fitxatge sense ubicació' : $sense->count() . ' fitxatges sense ubicació',
+                    'text' => $qui->take(3)->implode(', ') . ($mes > 0 ? " i {$mes} més" : '') . '. Avui o ahir.',
+                    'enllac' => '/sense-ubicacio', 'accio' => 'Veure qui',
+                ];
+            }
+        }
+
         // Retards de més de 15 minuts per revisar (últims 7 dies). Surt des que la persona fitxa l'entrada i
         // desapareix quan RRHH aprova o rebutja el fitxatge. Un retard nou torna a avisar (l'id canvia).
         if (in_array($u->role, ['admin', 'hr'], true)) {
