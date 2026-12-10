@@ -237,10 +237,10 @@
         <div v-if="newConv.type === 'group'" class="form-group">
           <label class="form-label">Membres <span class="text-muted" style="font-weight:400;">({{ newConv.members.length }} triats)</span></label>
           <div v-if="tePerfils" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA', 'DOMICILIARIA_VALLES'])">🏠 Tota la domiciliària</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'])">🏠 Tota la domiciliària</button>
             <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA'])">Només Barcelona</button>
             <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['DOMICILIARIA_VALLES'])">Només Vallès</button>
-            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['AMBULATORIA'])">Ambulatòria</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="triaGrup(['AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'])">Ambulatòria</button>
             <button type="button" class="btn btn-outline btn-sm" @click="newConv.members = []">Treure tots</button>
           </div>
           <div style="max-height:150px;overflow-y:auto;border:1px solid var(--color-border-light);border-radius:12px;padding:8px;">
@@ -586,7 +586,7 @@ function onFileAttach(e) {
 
 // Només la gestió rep la modalitat de cada persona; si no hi és, els botons no surten.
 const tePerfils = computed(() => users.value.some(u => u.work_type))
-const MODALITATS = { DOMICILIARIA: 'Domiciliària', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria' }
+const MODALITATS = { DOMICILIARIA: 'Domiciliària BCN', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria', DOMICILIARIA_AMBULATORIA: 'Domiciliària i Ambulatòria' }
 const etiquetaModalitat = (u) => MODALITATS[u.work_type] || ''
 // Marca (afegeix) tothom de les modalitats indicades, sense desmarcar els que ja hi eren.
 function triaGrup(tipus) {

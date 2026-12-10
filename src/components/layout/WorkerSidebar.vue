@@ -175,7 +175,7 @@ import { i18n } from '../../i18n'
 
 const authStore = useAuthStore()
 // Només la domiciliària pot proposar canvis de zona o d'horari.
-const potCanviar = computed(() => ['DOMICILIARIA', 'DOMICILIARIA_VALLES'].includes(authStore.user?.work_type))
+const potCanviar = computed(() => ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))
 const router = useRouter()
 const t = (key) => i18n.t(key)
 

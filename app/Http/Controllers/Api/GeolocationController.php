@@ -86,6 +86,10 @@ class GeolocationController extends Controller
 
         $out = $zones->first()->toArray();
         if ($domiGeovalla) $out['domi_geovalla'] = $domiGeovalla;
+        // Totes les zones actives, de les dues menes (camps nous: l'app mòbil antiga els ignora). Una persona pot
+        // tenir codis postals i municipis alhora, i a més centres: el fitxatge val si és a qualsevol d'ells.
+        $out['postal_codes_actius'] = $zones->where('type', 'CP')->flatMap(fn ($z) => $z->postal_codes ?? [])->unique()->values()->all();
+        $out['municipis_actius'] = $zones->where('type', 'MUNICIPALITY')->flatMap(fn ($z) => $z->municipalities ?? [])->unique()->values()->all();
         return response()->json($out);
     }
 }

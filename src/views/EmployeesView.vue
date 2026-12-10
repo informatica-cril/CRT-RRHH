@@ -49,8 +49,9 @@
         <select class="form-select tr-filtre" v-model="filtreAmbit" title="Àmbit">
           <option value="">Tots els àmbits</option>
           <option value="AMBULATORIA">Ambulatòria</option>
-          <option value="DOMICILIARIA">Domiciliària (BCN)</option>
+          <option value="DOMICILIARIA">Domiciliària BCN</option>
           <option value="DOMICILIARIA_VALLES">Domiciliària Vallès</option>
+          <option value="DOMICILIARIA_AMBULATORIA">Domiciliària i Ambulatòria</option>
           <option value="DOMI_TOTA">Domiciliària (totes)</option>
           <option value="SENSE">Sense àmbit</option>
         </select>
@@ -113,9 +114,9 @@
                 </div>
               </td>
               <td>
-                <!-- DOMICILIARIA: postal codes -->
-                <div v-if="user.work_type === 'DOMICILIARIA'">
-                  <div v-if="extraData[user.id]?.cpAssignment" style="display:flex;gap:3px;flex-wrap:wrap;">
+                <!-- Tot el que té assignat (codis postals, municipis i centres): qualsevol persona en pot tenir de tots. -->
+                <div v-if="extraData[user.id]?.cpAssignment">
+                  <div style="display:flex;gap:3px;flex-wrap:wrap;">
                     <template v-if="resumCps(extraData[user.id].cpAssignment.postal_codes).totaBcn">
                       <span class="cp-xip-mini tota" :title="resumCps(extraData[user.id].cpAssignment.postal_codes).tots.join(', ')">🏙️ Tota Barcelona · {{ resumCps(extraData[user.id].cpAssignment.postal_codes).total }} CP</span>
                     </template>
@@ -124,20 +125,16 @@
                       <span v-if="resumCps(extraData[user.id].cpAssignment.postal_codes).resta" class="cp-xip-mini mes" :title="resumCps(extraData[user.id].cpAssignment.postal_codes).tots.join(', ')">+{{ resumCps(extraData[user.id].cpAssignment.postal_codes).resta }}</span>
                     </template>
                   </div>
-                  <span v-else class="text-muted">—</span>
                 </div>
-                <!-- DOMICILIARIA_VALLES: municipal terms -->
-                <div v-else-if="user.work_type === 'DOMICILIARIA_VALLES'">
-                  <div v-if="extraData[user.id]?.muniAssignment" style="display:flex;gap:3px;flex-wrap:wrap;">
+                <div v-if="extraData[user.id]?.muniAssignment" style="margin-top:3px;">
+                  <div style="display:flex;gap:3px;flex-wrap:wrap;">
                     <span v-for="muni in extraData[user.id].muniAssignment.municipalities" :key="muni"
                       style="background:rgba(147,51,234,0.08);border:1px solid rgba(147,51,234,0.2);border-radius:4px;padding:2px 5px;font-size:0.72rem;color:rgba(147,51,234,1);">
                       {{ getMuniName(muni) }}
                     </span>
                   </div>
-                  <span v-else class="text-muted">—</span>
                 </div>
-                <!-- AMBULATORIA: points count -->
-                <div v-else>
+                <div v-if="extraData[user.id]?.points?.length || extraData[user.id]?.centers?.length || (!extraData[user.id]?.cpAssignment && !extraData[user.id]?.muniAssignment)" style="margin-top:3px;">
                   <div style="font-size:0.78rem;">
                     <span v-if="extraData[user.id]?.centers?.length" style="color:var(--color-primary);font-weight:600;margin-right:6px;">
                       🏢 {{ extraData[user.id].centers.length }} centre{{ extraData[user.id].centers.length > 1 ? 's' : '' }}
@@ -146,7 +143,7 @@
                       📍 {{ extraData[user.id].points.length }} punt{{ extraData[user.id].points.length > 1 ? 's' : '' }}
                     </span>
                     <span v-if="!extraData[user.id]?.points?.length && !extraData[user.id]?.centers?.length" class="text-muted text-small">
-                      Sense punts
+                      —
                     </span>
                   </div>
                 </div>
@@ -250,9 +247,10 @@
           <div class="form-group">
             <label class="form-label">Tipus de treball</label>
             <select class="form-select" v-model="form.work_type" :disabled="isSaving">
-              <option value="DOMICILIARIA">DOMICILIÀRIA</option>
+              <option value="DOMICILIARIA">DOMICILIÀRIA BCN</option>
               <option value="DOMICILIARIA_VALLES">DOMICILIÀRIA VALLÈS</option>
               <option value="AMBULATORIA">AMBULATÒRIA</option>
+              <option value="DOMICILIARIA_AMBULATORIA">DOMICILIÀRIA I AMBULATÒRIA</option>
             </select>
           </div>
           <div class="form-group">
@@ -334,6 +332,9 @@
         </div>
 
         <!-- Info box about work type -->
+        <div v-if="form.work_type === 'DOMICILIARIA_AMBULATORIA'" style="background:rgba(16,185,129,0.07);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.82rem;">
+          ℹ️ <strong>Domiciliària i Ambulatòria:</strong> fa visites a domicili i també treballa en centres. A la pestanya «Zona i centres» li podeu posar codis postals, municipis i centres: el fitxatge és vàlid a qualsevol d'ells.
+        </div>
         <div v-if="form.work_type === 'AMBULATORIA'" style="background:rgba(59,130,246,0.06);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.82rem;">
           ℹ️ <strong>Ambulatori:</strong> Podeu configurar punts geolocalitzats específics per aquest treballador después de crear-lo (botó 📍 Punts).
         </div>
@@ -560,6 +561,13 @@
 
         <!-- Horari, Calendari i Zona/Centres: es mostren aquí mateix . -->
         <div class="fitxa-incrustat" v-show="pestanyaIncrustada">
+        <div v-if="pestanyaFitxa === 'zona'" class="zona-vistes" role="tablist">
+          <span class="text-small text-muted">On pot fitxar:</span>
+          <button v-for="o in [['centres', '🏢 Centres'], ['cp', '📮 Codis postals'], ['muni', '🏘️ Municipis']]" :key="o[0]" type="button"
+            class="zona-vista" :class="{ actiu: zonaVista === o[0] }" @click="canviaZonaVista(o[0])">{{ o[1] }}
+            <span v-if="resumZona(o[0])" class="zona-vista-n">{{ resumZona(o[0]) }}</span></button>
+          <p class="text-small text-muted" style="flex-basis:100%;margin:2px 0 0;">Pot tenir-ne de tots tres: el fitxatge és vàlid a qualsevol lloc assignat.</p>
+        </div>
         <div v-if="showScheduleModal" class="modal-overlay" @click.self="showScheduleModal = false">
           <div class="modal" style="max-width:650px;">
             <div class="modal-header">
@@ -1409,11 +1417,18 @@ async function aplicaSeleccio(tipus, valor) {
 // ── Exportació: les persones seleccionades o, si no n'hi ha cap, les que es mostren ──
 function zonaText(u) {
   const d = extraData.value[u.id] || {}
-  if (u.work_type === 'DOMICILIARIA') {
-    return textCps(d.cpAssignment?.postal_codes)
-  }
-  if (u.work_type === 'DOMICILIARIA_VALLES') return (d.muniAssignment?.municipalities || []).map(getMuniName).join(', ')
-  return [...(d.centers || []), ...(d.points || [])].map(x => x.name).join(', ')
+  return [
+    d.cpAssignment?.postal_codes?.length ? textCps(d.cpAssignment.postal_codes) : '',
+    (d.muniAssignment?.municipalities || []).map(getMuniName).join(', '),
+    [...(d.centers || []), ...(d.points || [])].map(x => x.name).join(', '),
+  ].filter(Boolean).join(' · ')
+}
+// Quantes coses de cada mena té assignades la persona de la fitxa (per al número de cada botó).
+function resumZona(v) {
+  const d = extraData.value[editingUser.value?.id] || {}
+  if (v === 'cp') return d.cpAssignment?.postal_codes?.length || 0
+  if (v === 'muni') return d.muniAssignment?.municipalities?.length || 0
+  return (d.centers?.length || 0) + (d.points?.length || 0)
 }
 function exporta() {
   const triats = new Set(seleccionats.value)
@@ -1463,11 +1478,19 @@ async function obrePestanyaIncrustada() {
   dinsFitxa.value = true
   await nextTick()
   const p = pestanyaFitxa.value
-  if (p === 'horari') await openScheduleModal(u)
-  else if (p === 'calendari') openCalendarModal(u)
-  else if (u.work_type === 'DOMICILIARIA') await openCpModal(u)
-  else if (u.work_type === 'DOMICILIARIA_VALLES') await openMuniModal(u)
+  if (p === 'horari') { await openScheduleModal(u); return }
+  if (p === 'calendari') { openCalendarModal(u); return }
+  if (!zonaVista.value) zonaVista.value = zonaPerDefecte(u)
+  if (zonaVista.value === 'cp') await openCpModal(u)
+  else if (zonaVista.value === 'muni') await openMuniModal(u)
   else openPointsModal(u)
+}
+// Quina part de «Zona i centres» s'obre primer: la del tipus de treball. Després es pot canviar.
+const zonaVista = ref('')
+const zonaPerDefecte = (u) => (u.work_type === 'DOMICILIARIA_VALLES' ? 'muni' : String(u.work_type || '').startsWith('DOMICILIARIA') ? 'cp' : 'centres')
+async function canviaZonaVista(v) {
+  zonaVista.value = v
+  await obrePestanyaIncrustada()
 }
 // Després de desar a una pestanya incrustada, no es tanca res: es torna a carregar amb les dades noves.
 async function desatIncrustat(obre, tanca) {
@@ -1635,7 +1658,8 @@ const DEFAULT_DAYS = () => [
 
 function workTypeLabel(type) {
   switch (type) {
-    case 'DOMICILIARIA': return 'DOMICILIÀRIA'
+    case 'DOMICILIARIA': return 'DOMICILIÀRIA BCN'
+    case 'DOMICILIARIA_AMBULATORIA': return 'DOMI. I AMBU.'
     case 'DOMICILIARIA_VALLES': return 'DOM. VALLÈS'
     case 'AMBULATORIA': return 'AMBULATÒRIA'
     default: return type || 'AMBULATORIA'
@@ -1660,9 +1684,8 @@ const pestanyesFitxa = computed(() => [
   ...(editingUser.value ? [
     { clau: 'horari', nom: '📅 Horari' },
     { clau: 'calendari', nom: '📆 Calendari' },
-    ...(editingUser.value.work_type === 'DOMICILIARIA' ? [{ clau: 'zona', nom: '📍 Zona' }] : []),
-    ...(editingUser.value.work_type === 'DOMICILIARIA_VALLES' ? [{ clau: 'zona', nom: '🏘️ Municipis' }] : []),
-    ...(editingUser.value.work_type === 'AMBULATORIA' ? [{ clau: 'zona', nom: '📍 Centres' }] : []),
+    // Per a tothom: centres, codis postals o municipis (el fitxatge val a qualsevol d'ells).
+    { clau: 'zona', nom: '📍 Zona i centres' },
     { clau: 'acces', nom: '🔐 Accés' },
   ] : []),
 ])
@@ -1797,6 +1820,7 @@ function mostraErrorDesar(e) {
 async function openEditModal(user) {
   netejaErrorsDesar()
   editingUser.value = user
+  zonaVista.value = ''
   estatActiu.value = user ? user.active !== false && user.active !== 0 : true
   pestanyaFitxa.value = 'dades'
   if (user) carregaPractiques(user.id)
@@ -2057,7 +2081,7 @@ function parseCsv(file) {
         postal_code_assigned: cols.find(c => /^[0-9]{5}$/.test(c)) || '08001',
         work_schedule_id: parseInt(cols.find(c => /^[0-9]{1,2}$/.test(c) && c.length < 3)) || 1,
         seniority_date: cols.find(c => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(c)) || new Date().toISOString().split('T')[0],
-        work_type: cols.find(c => ['DOMICILIARIA', 'AMBULATORIA', 'DOMICILIARIA_VALLES'].includes(c.toUpperCase())) || 'AMBULATORIA'
+        work_type: cols.find(c => ['DOMICILIARIA', 'AMBULATORIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'].includes(c.toUpperCase())) || 'AMBULATORIA'
       }
     }).filter(r => r && r.name && r.name !== 'Sense Nom')
   }
@@ -2405,4 +2429,8 @@ watch([pestanyaFitxa, showEditModal], obrePestanyaIncrustada)
 .cp-opcio.sel .cp-codi { color: var(--color-primary, #094E8C); }
 .cp-barri { font-size: .72rem; color: var(--color-text-muted, #7a8aa0); line-height: 1.2; }
 .cp-qui { font-size: .68rem; color: var(--color-text-muted, #94a3b8); margin-top: 2px; }
+.zona-vistes { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+.zona-vista { border: 1px solid var(--color-border); background: var(--color-bg-card); border-radius: 999px; padding: 6px 14px; font-size: .85rem; cursor: pointer; }
+.zona-vista.actiu { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+.zona-vista-n { margin-left: 4px; background: rgba(0,0,0,.12); border-radius: 99px; padding: 0 6px; font-size: .72rem; font-weight: 700; }
 </style>

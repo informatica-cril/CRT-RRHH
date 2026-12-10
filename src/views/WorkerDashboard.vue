@@ -164,7 +164,7 @@
         <div class="card mt-lg">
           <div class="card-header" style="margin-bottom:0;">
             <h3 class="card-title">🗺️ La meva zona de treball</h3>
-            <div class="text-small text-muted" v-if="authStore.user?.work_type === 'AMBULATORIA' && activeAmbulatoryCenter">
+            <div class="text-small text-muted" v-if="activeAmbulatoryCenter && !activeCpAssignment">
               Centre: <span class="badge badge-info" style="margin-left:4px;">🏥 {{ activeAmbulatoryCenter.name }}</span>
             </div>
             <div class="text-small text-muted" v-else-if="activeCpAssignment">
@@ -172,7 +172,7 @@
               <span v-for="cp in activeCpAssignment.postal_codes" :key="cp" class="badge badge-info" style="margin-left:4px;">{{ cp }}</span>
             </div>
           </div>
-          <div v-if="authStore.user?.work_type !== 'AMBULATORIA' && !activeCpAssignment" style="padding:16px;text-align:center;color:var(--color-text-secondary);">
+          <div v-if="!activeCpAssignment && !activeMuniAssignment && !activeAmbulatoryCenter && authStore.user?.work_type !== 'AMBULATORIA'" style="padding:16px;text-align:center;color:var(--color-text-secondary);">
             Cap zona assignada
           </div>
           <div v-else id="worker-zone-map" style="height:320px;width:100%;min-width:0;border-radius:12px;overflow:hidden;margin-top:12px;border:1px solid var(--color-border-light);"></div>
@@ -542,7 +542,7 @@
         <h3 class="card-title mb-md">📍 Zones de treball assignades</h3>
 
         <!-- AMBULATORIA: show ambulatory center -->
-        <template v-if="authStore.user?.work_type === 'AMBULATORIA'">
+        <template v-if="esAmbu || activeAmbulatoryCenter">
           <div v-if="activeAmbulatoryCenter" style="padding:12px;background:rgba(76,175,80,0.07);border-radius:8px;border-left:3px solid var(--color-success);margin-bottom:16px;">
             <div class="text-small" style="color:var(--color-success);font-weight:600;">Centre assignat (actiu)</div>
             <div style="margin-top:8px;font-weight:600;font-size:1rem;">🏥 {{ activeAmbulatoryCenter.name }}</div>
@@ -569,8 +569,8 @@
           </div>
         </template>
 
-        <!-- DOMICILIARIA / VALLES: show postal code zones -->
-        <template v-else>
+        <!-- Domiciliària (i mixta): codis postals. Qualsevol persona pot tenir centres i zones alhora. -->
+        <template v-if="authStore.user?.work_type !== 'AMBULATORIA' || activeCpAssignment">
           <div v-if="activeCpAssignment" style="padding:12px;background:rgba(76,175,80,0.07);border-radius:8px;border-left:3px solid var(--color-success);margin-bottom:16px;">
             <div class="text-small" style="color:var(--color-success);font-weight:600;">Assignació activa</div>
             <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
@@ -1172,7 +1172,8 @@ function horariDia(offset) {
   return { etiqueta, data, horari, motiu: '', avui: offset === 0 }
 }
 const locationStatus = ref('checking'), locationText = ref('')
-const senseUbicacio = ref(false)   // no hi ha posició (GPS apagat o sense senyal), no és «fora de zona»
+const senseUbicacio = ref(false)
+const esAmbu = computed(() => ['AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))   // no hi ha posició (GPS apagat o sense senyal), no és «fora de zona»
 const lastKnownPos = ref(null)
 const locationClass = computed(() => locationStatus.value)
 
@@ -1814,7 +1815,7 @@ async function checkLocation() {
     // Sense centre ni zona assignats: es pot fitxar, però no és «ubicació vàlida» (no hi ha res a comparar).
     if (result.senseZona) {
       locationStatus.value = 'checking'
-      locationText.value = authStore.user?.work_type === 'DOMICILIARIA_VALLES' ? 'Sense municipis assignats — avisa RRHH' : 'Sense centre assignat — avisa RRHH'
+      locationText.value = 'Sense zona ni centre assignats — avisa RRHH'
       return
     }
     locationStatus.value = result.valid ? 'valid' : 'invalid'
@@ -2130,9 +2131,7 @@ function loadLeaflet() {
 
 
 async function initWorkerMap() {
-  const isAmbulatoria = authStore.user?.work_type === 'AMBULATORIA';
-  const isValles = authStore.user?.work_type === 'DOMICILIARIA_VALLES';
-  if (!activeCpAssignment.value && !isAmbulatoria && !isValles) return
+  // Es dibuixa tot el que té assignat: codis postals, municipis i centres (una persona en pot tenir de tots).
   await loadLeaflet()
   await nextTick()
   const container = document.getElementById('worker-zone-map')
@@ -2156,7 +2155,6 @@ async function initWorkerMap() {
 
   for (let i = 0; i < codes.length; i++) {
     const cp = codes[i]
-    if (authStore.user?.work_type === 'AMBULATORIA') continue; 
     const color = WORKER_ZONE_COLORS[i % WORKER_ZONE_COLORS.length]
     const geometry = geometries[i]
     const cpInfo = BARCELONA_POSTAL_CODES[cp]
@@ -2179,7 +2177,7 @@ async function initWorkerMap() {
     }
   }
 
-  if (authStore.user?.work_type === 'AMBULATORIA') {
+  {
       try {
         const points = await db.getAmbulatoryPoints(authStore.userId)
         points.forEach(pt => {
@@ -2192,7 +2190,7 @@ async function initWorkerMap() {
   }
 
   // DOMICILIARIA_VALLES: draw municipal circles
-  if (authStore.user?.work_type === 'DOMICILIARIA_VALLES') {
+  {
       const assignment = activeMuniAssignment.value
       if (assignment?.municipalities) {
         assignment.municipalities.forEach((muniCode, i) => {

@@ -62,7 +62,7 @@ import { ref, onMounted } from 'vue'
 import api from '../services/apiClient'
 import { avisa } from '../utils/avisos'
 
-const MODALITATS = { DOMICILIARIA: 'Domiciliària', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria' }
+const MODALITATS = { DOMICILIARIA: 'Domiciliària BCN', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria', DOMICILIARIA_AMBULATORIA: 'Domiciliària i Ambulatòria' }
 const avui = new Date().toLocaleDateString('sv-SE')
 const fa3 = new Date(); fa3.setMonth(fa3.getMonth() - 3); fa3.setDate(fa3.getDate() + 1)
 const des = ref(fa3.toLocaleDateString('sv-SE'))

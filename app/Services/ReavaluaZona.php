@@ -30,9 +30,7 @@ class ReavaluaZona
     /** Retorna quants fitxatges han quedat dins de zona. */
     public function perUsuari(User $user, int $autorId): int
     {
-        if ($user->work_type !== 'AMBULATORIA') {
-            return 0;
-        }
+        // Qualsevol persona amb centres assignats (ambulatòria o mixta): els punts només poden passar «fora» a «dins».
         $punts = $this->punts($user);
         if ($punts->isEmpty()) {
             return 0;

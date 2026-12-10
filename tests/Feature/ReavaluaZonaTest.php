@@ -161,12 +161,14 @@ class ReavaluaZonaTest extends TestCase
         $this->assertSame('pending', $tram->status); // l'audiència la resol una persona
     }
 
-    public function test_domiciliaria_no_es_recalcula(): void
+    // Des del 10-12-2026 qualsevol persona pot tenir centres a més de zones (Domiciliària i Ambulatòria):
+    // si se li assigna un centre i havia fitxat al costat, aquell fitxatge també passa a dins.
+    public function test_domiciliaria_amb_un_centre_assignat_tambe_es_recalcula(): void
     {
-        $u = $this->persona('DOMICILIARIA');
+        $u = $this->persona('DOMICILIARIA_AMBULATORIA');
         $log = $this->fitxatgeForaZona($u, self::A_PROP);
 
-        $this->assignaPuntNou($u)->assertOk()->assertJsonPath('fitxatges_reavaluats', 0);
-        $this->assertFalse($log->fresh()->start_location_match);
+        $this->assignaPuntNou($u)->assertOk()->assertJsonPath('fitxatges_reavaluats', 1);
+        $this->assertTrue($log->fresh()->start_location_match);
     }
 }

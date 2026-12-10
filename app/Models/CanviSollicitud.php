@@ -10,7 +10,7 @@ class CanviSollicitud extends Model
     protected $table = 'canvi_sollicituds';
 
     public const TIPUS = ['zona', 'horari'];
-    public const TREBALLS_AMB_ZONA = ['DOMICILIARIA', 'DOMICILIARIA_VALLES'];
+    public const TREBALLS_AMB_ZONA = ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'];
 
     protected $fillable = ['user_id', 'tipus', 'proposta', 'abans', 'motiu', 'data_efecte', 'estat', 'resolta_per', 'resolta_at', 'resposta', 'vist_treballador_at'];
 

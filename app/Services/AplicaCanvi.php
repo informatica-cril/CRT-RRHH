@@ -37,7 +37,7 @@ final class AplicaCanvi
     public static function tipusZona(User $u): ?string
     {
         return match ($u->work_type) {
-            'DOMICILIARIA' => 'CP',
+            'DOMICILIARIA', 'DOMICILIARIA_AMBULATORIA' => 'CP',
             'DOMICILIARIA_VALLES' => 'MUNICIPALITY',
             default => null,
         };

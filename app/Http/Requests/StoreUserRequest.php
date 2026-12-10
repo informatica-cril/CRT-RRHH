@@ -19,7 +19,7 @@ class StoreUserRequest extends FormRequest
             'email' => 'required|email|max:255|unique:users',
             'password' => 'required|string|min:6',
             'role' => 'in:admin,coordinator,worker,hr',
-            'work_type' => 'nullable|string|in:DOMICILIARIA,DOMICILIARIA_VALLES,AMBULATORIA',
+            'work_type' => 'nullable|string|in:DOMICILIARIA,DOMICILIARIA_VALLES,AMBULATORIA,DOMICILIARIA_AMBULATORIA',
             'job_profile' => 'nullable|string|max:255',
             // La columna és varchar(20): sense límit, MySQL tallava el desat amb un 500.
             'dni' => 'nullable|string|max:20',
