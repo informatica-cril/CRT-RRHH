@@ -71,7 +71,25 @@ class WorkLogController extends Controller
         }
 
         // Entrades amb més de 15 minuts de retard (camp nou: l'app mòbil l'ignora).
-        $retards = \App\Services\Retards::de($logs->filter(fn ($w) => $w->status === 'pending')->pluck('id'));
+        // També els aprovats: el filtre «Entrada tard» ha de trobar-los encara que ja s'hagin aprovat sols.
+        // Es guarda a la memòria cau per fitxatge i versió (updated_at): un fitxatge passat no es torna a calcular.
+        $perCalcular = $logs->filter(fn ($w) => $w->status !== 'rejected');
+        $retards = [];
+        $falten = [];
+        foreach ($perCalcular as $w) {
+            $v = \Illuminate\Support\Facades\Cache::get('retard:' . $w->id . ':' . optional($w->updated_at)->timestamp);
+            if ($v === null) $falten[] = $w->id;
+            elseif ($v > 0) $retards[$w->id] = $v;
+        }
+        if ($falten) {
+            $nous = \App\Services\Retards::de($falten);
+            foreach ($perCalcular->whereIn('id', $falten) as $w) {
+                $v = $nous[$w->id] ?? 0;
+                // Avui encara pot canviar (horari, permís que s'aprova): només unes hores.
+                \Illuminate\Support\Facades\Cache::put('retard:' . $w->id . ':' . optional($w->updated_at)->timestamp, $v, now()->addHours(6));
+                if ($v > 0) $retards[$w->id] = $v;
+            }
+        }
         $logs->each(function ($w) use ($retards) {
             if (isset($retards[$w->id])) $w->setAttribute('retard_min', $retards[$w->id]);
         });

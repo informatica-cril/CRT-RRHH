@@ -800,6 +800,7 @@ const filtres = [
   { clau: 'extra', nom: 'Hores extra sense aprovar', icona: '⏱', to: 'taronja', fn: l => Number(l.extra_hours_unauthorized || 0) > 0 && l.status !== 'rejected' },
   { clau: 'sensesortida', nom: "Sense sortida d'altres dies", icona: '🕒', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !l.declaracio_sortida },
   { clau: 'sortidadeclarada', nom: 'Sortida declarada per aplicar', icona: '📝', to: 'taronja', fn: l => l.status !== 'rejected' && !l.end_time && diaDe(l) < avui() && !!l.declaracio_sortida },
+  { clau: 'tard', nom: 'Entrada tard (més de 15 min)', icona: '⏰', to: 'vermell', fn: l => l.status !== 'rejected' && Number(l.retard_min || 0) > 0 },
   { clau: 'llargs', nom: 'Més de 14 h', icona: '⚠️', to: 'vermell', fn: l => l.status !== 'rejected' && esLlarg(l) },
   { clau: 'aprovats', nom: 'Aprovats', icona: '✅', to: 'verd', fn: l => l.status === 'approved' },
   { clau: 'rebutjats', nom: 'Rebutjats', icona: '❌', to: 'neutre', fn: l => l.status === 'rejected' },
