@@ -197,6 +197,40 @@ const db = {
 
   // ── Audit Logs ──
   addAuditLog: (log) => api.post('/v1/audit-logs', log),
+  getAuditLogs: (params = {}) => {
+    const qs = new URLSearchParams(params).toString()
+    return api.get(`/v1/audit-logs${qs ? '?' + qs : ''}`)
+  },
+
+  getAuditResum: (params = {}) => {
+    const qs = new URLSearchParams(params).toString()
+    return api.get(`/v1/audit-logs/resum${qs ? '?' + qs : ''}`)
+  },
+  async downloadAuditCsv(params = {}) {
+    const qs = new URLSearchParams(params).toString()
+    const resp = await apiFetchRaw(`/v1/audit-logs/export${qs ? '?' + qs : ''}`)
+    if (!resp.ok) throw new Error('No s\'ha pogut exportar l\'auditoria.')
+    const blob = await resp.blob()
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `auditoria-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  },
+
+  getOrigenFitxatges: (params = {}) => api.get(`/v1/origen-fitxatges?${new URLSearchParams(params).toString()}`),
+  getOrigenDispositius: (params = {}) => api.get(`/v1/origen-fitxatges/dispositius?${new URLSearchParams(params).toString()}`),
+  getOrigenFitxatgesResum: (params = {}) => api.get(`/v1/origen-fitxatges/resum?${new URLSearchParams(params).toString()}`),
+  async downloadOrigenFitxatgesCsv(params = {}) {
+    const resp = await apiFetchRaw(`/v1/origen-fitxatges/export?${new URLSearchParams(params).toString()}`)
+    if (!resp.ok) throw new Error('No s\'ha pogut exportar.')
+    const blob = await resp.blob()
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `origen-fitxatges-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  },
 
   // ── Holidays ──
   getHolidays: () => api.get('/v1/holidays'),

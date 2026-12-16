@@ -119,6 +119,25 @@ class NotificacionsController extends Controller
             }
         }
 
+        // Treballadors que tenen DENEGAT el permís d'ubicació (segons el seu darrer accés o fitxatge d'avui/ahir).
+        if (in_array($u->role, ['admin', 'hr'], true)) {
+            $ultims = \App\Models\AuditLog::whereNotNull('permis_ubicacio')->whereNotNull('user_id')
+                ->where('created_at', '>=', $ara->copy()->subDay()->startOfDay())
+                ->whereHas('user', fn ($q) => $q->where('role', 'worker'))
+                ->orderBy('id')->get(['id', 'user_id', 'permis_ubicacio'])->keyBy('user_id'); // el darrer de cada persona guanya
+            $denegats = $ultims->filter(fn ($l) => $l->permis_ubicacio === 'denied');
+            if ($denegats->isNotEmpty()) {
+                $qui = \App\Models\User::whereIn('id', $denegats->keys())->orderBy('name')->pluck('name');
+                $mes = $qui->count() - 3;
+                $items[] = [
+                    'id' => 'permis-ubicacio-' . $denegats->max('id'), 'tipus' => 'ubicacio', 'nivell' => 'urgent',
+                    'titol' => $qui->count() === 1 ? 'Una persona té el permís d\'ubicació denegat' : "{$qui->count()} persones tenen el permís d'ubicació denegat",
+                    'text' => $qui->take(3)->implode(', ') . ($mes > 0 ? " i {$mes} més" : '') . '. Han de reactivar-lo per fitxar amb ubicació.',
+                    'enllac' => '/origen-fitxatges?permis=denied', 'accio' => 'Veure-ho',
+                ];
+            }
+        }
+
         // Retards de més de 15 minuts per revisar (últims 7 dies). Surt des que la persona fitxa l'entrada i
         // desapareix quan RRHH aprova o rebutja el fitxatge. Un retard nou torna a avisar (l'id canvia).
         if (in_array($u->role, ['admin', 'hr'], true)) {

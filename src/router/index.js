@@ -361,6 +361,13 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true }
   },
   {
+    // Des d'on i amb quin dispositiu fitxa cada persona (admin i RRHH)
+    path: '/origen-fitxatges',
+    name: 'origen-fitxatges',
+    component: () => import('../views/OrigenFitxatgesView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true }
+  },
+  {
     path: '/canvis',
     name: 'canvis',
     component: () => import('../views/CanvisView.vue'),

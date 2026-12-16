@@ -110,6 +110,15 @@ class AuthController extends Controller
 
         $token = $user->createToken('api-token')->plainTextToken;
 
+        // Traça de l'entrada correcta (qui, quan i des de quin dispositiu): així l'auditoria també diu qui ENTRA.
+        try {
+            \App\Models\AuditLog::create([
+                'user_id' => $user->id, 'action' => 'LOGIN', 'entity_type' => 'auth',
+                'description' => 'Inici de sessió correcte',
+                'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
+            ]);
+        } catch (\Throwable $e) { /* la traça no bloqueja */ }
+
         return response()->json([
             'token' => $token,
             'user' => $user->makeHidden(['password']),

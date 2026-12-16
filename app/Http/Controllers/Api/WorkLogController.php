@@ -167,6 +167,8 @@ class WorkLogController extends Controller
             }
             abort(403, 'Aquest és un dispositiu d\'empresa: la ubicació és obligatòria i no es pot desactivar. Reactiva-la o contacta amb coordinació.');
         }
+        $ubicacioEntrada = ! empty($data['start_location_lat']);
+        $gpsErrorEntrada = $data['gps_error'] ?? null;
         unset($data['via_domi'], $data['disp'], $data['gps_error']);
 
         // Registre manual amb justificació (sense GPS): la justificació es traça com a
@@ -199,6 +201,7 @@ class WorkLogController extends Controller
         if (! $creat) {
             return response()->json($log, 200);
         }
+        \App\Services\UbicacioFitxatge::anota($request, (int) $log->user_id, 'ENTRADA', $ubicacioEntrada, $gpsErrorEntrada, trim($justificacio) !== '', (int) $log->id);
         if (trim($justificacio) !== '') {
             try {
                 \App\Models\WorkLogModification::create([
@@ -257,6 +260,8 @@ class WorkLogController extends Controller
             abort(403, 'Aquest és un dispositiu d\'empresa: la ubicació és obligatòria i no es pot desactivar.');
         }
         $justificacio = trim((string) ($data['justificacio'] ?? ''));
+        $ubicacioSortida = ! empty($data['end_location_lat']);
+        $gpsErrorSortida = $data['gps_error'] ?? null;
         unset($data['justificacio'], $data['disp'], $data['gps_error']);
 
         // El titular només pot fitxar la sortida de la jornada oberta i bescanviar un codi
@@ -350,6 +355,10 @@ class WorkLogController extends Controller
 
         $aprovant = ($data['status'] ?? null) === 'approved' && $workLog->status !== 'approved';
         $workLog->update($data);
+        // La sortida queda a l'auditoria amb la ubicació (només el moment de tancar la jornada).
+        if ($tancantAra && array_key_exists('end_time', $data) && $data['end_time'] !== null) {
+            \App\Services\UbicacioFitxatge::anota($request, (int) $workLog->user_id, 'SORTIDA', $ubicacioSortida, $gpsErrorSortida, $justificacio !== '', (int) $workLog->id);
+        }
         // Aprovar el fitxatge des de gestió aprova també els trams pendents (com l'aprovació conjunta).
         if ($aprovant && $request->user()?->isStaff()) {
             $workLog->aprovaTramsPendents($request->user()->id);

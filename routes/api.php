@@ -596,8 +596,18 @@ Route::prefix('v1')->group(function () {
         Route::post('payroll-files/{payroll}/view', [PayrollController::class, 'markAsViewed']); // policy: admin o titular
         Route::post('payroll-files/{payroll}/sign', [PayrollController::class, 'sign']); // policy: NOMÉS el titular
 
+        // ── Origen dels fitxatges ── des d'on i amb quin dispositiu fitxa cada persona (admin i RRHH)
+        Route::prefix('origen-fitxatges')->middleware('role:admin,hr')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\OrigenFitxatgesController::class, 'index']);
+            Route::get('/resum', [\App\Http\Controllers\Api\OrigenFitxatgesController::class, 'resum']);
+            Route::get('/dispositius', [\App\Http\Controllers\Api\OrigenFitxatgesController::class, 'dispositius']);
+            Route::get('/export', [\App\Http\Controllers\Api\OrigenFitxatgesController::class, 'export']);
+        });
+
         // ── Audit Logs ── (integritat ENS: només admin)
         Route::prefix('audit-logs')->middleware('role:admin')->group(function () {
+            Route::get('/resum', [AuditLogController::class, 'resum']);
+            Route::get('/export', [AuditLogController::class, 'export']);
             Route::get('/', [AuditLogController::class, 'index']);
             Route::post('/', [AuditLogController::class, 'store']);
         });

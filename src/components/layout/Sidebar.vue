@@ -58,6 +58,12 @@
           <span>Sense ubicació</span>
         </router-link>
       </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/origen-fitxatges" :class="{ active: $route.name === 'origen-fitxatges' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          <span>Origen dels fitxatges</span>
+        </router-link>
+      </li>
       <li v-if="authStore.isStaff">
         <router-link to="/hours-control" :class="{ active: $route.name === 'hours-control' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>

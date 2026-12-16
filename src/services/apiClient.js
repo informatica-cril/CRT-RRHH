@@ -1,3 +1,4 @@
+import { permisUbicacio } from '../utils/dispositiu'
 // ============================================================
 // CRT — API Client for Laravel Backend
 // Configurable via VITE_API_URL environment variable
@@ -189,7 +190,7 @@ export const api = {
   async login(email, password) {
     const result = await apiRequest('/v1/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { email, password, perm_ubicacio: (await permisUbicacio()) || undefined },
     })
     if (result.token) {
       setToken(result.token)

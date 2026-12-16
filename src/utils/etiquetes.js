@@ -20,6 +20,8 @@ const MAPES = {
   },
   // audit_logs.action
   auditoria: {
+    FITXATGE_ENTRADA: 'Fitxatge d\'entrada', FITXATGE_SORTIDA: 'Fitxatge de sortida', EXPORT_AUDITORIA: 'Exportació de l\'auditoria',
+    EXPORT_ORIGEN_FITXATGES: 'Exportació de l\'origen dels fitxatges',
     LOGIN: 'Inici de sessió', LOGIN_FAILED: 'Inici de sessió fallit', LOGOUT: 'Tancament de sessió',
     CHANGE_PASSWORD: 'Canvi de contrasenya', PASSWORD_CHANGED: 'Canvi de contrasenya', PASSWORD_RESET: 'Restabliment de contrasenya',
     START_WORKDAY: 'Inici de jornada', END_WORKDAY: 'Fi de jornada', APPROVE_WORKLOG: 'Fitxatge aprovat', REJECT_WORKLOG: 'Fitxatge rebutjat',

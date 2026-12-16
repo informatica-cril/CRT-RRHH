@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { db } from '../services/db'
 import { auditLog } from '../services/audit'
+import { permisUbicacio } from '../utils/dispositiu'
 import { useAuthStore } from './auth'
 import { checkUserLocation } from '../services/geolocation'
 import { formatHM } from '../utils/formatHours'
@@ -93,6 +94,9 @@ export const useWorkLogStore = defineStore('workLog', {
           const disp = localStorage.getItem('crt_disp')
           if (disp) logData.disp = disp
         }
+
+        const permis = await permisUbicacio()
+        if (permis) logData.perm_ubicacio = permis
 
         const log = await db.addWorkLog(logData)
         this.currentLog = log
@@ -197,6 +201,9 @@ export const useWorkLogStore = defineStore('workLog', {
           const disp = localStorage.getItem('crt_disp')
           if (disp) updatedData.disp = disp
         }
+
+        const permisSortida = await permisUbicacio()
+        if (permisSortida) updatedData.perm_ubicacio = permisSortida
 
         await db.updateWorkLog(updatedData)
         auditLog(authStore.userId, 'END_WORKDAY', 'work_log', this.currentLog.id, `Fi jornada: total ${totalHours.toFixed(2)}h · status: ${hourStatus}`)

@@ -34,6 +34,7 @@ const GESTIO = [
   { nom: 'Integritat', ruta: '/integrity', icona: '🔏', claus: 'segell integridad', pot: a => a.canManageStaff && a.user?.role !== 'hr' },
   { nom: 'Auditoria', ruta: '/audit', icona: '🧾', claus: 'auditoria registre accions logs', pot: a => a.isAdmin },
   { nom: 'Fitxatges sense ubicació', ruta: '/sense-ubicacio', icona: '📍', claus: 'gps ubicacio sin ubicacion geolocalitzacio', pot: a => a.isAdmin || a.isHr },
+  { nom: 'Origen dels fitxatges', ruta: '/origen-fitxatges', icona: '🧭', claus: 'origen desde donde fichan dispositivo centro ip registro', pot: a => a.isAdmin || a.isHr },
   { nom: 'Canvis de zona o horari', ruta: '/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuestas domiciliaria', pot: a => a.isAdmin || a.isHr },
   { nom: 'Supervisió del xat', ruta: '/chat-admin', icona: '💬', claus: 'chat missatges supervision', pot: a => a.isAdmin },
   { nom: 'Configuració', ruta: '/settings', icona: '⚙️', claus: 'ajustos configuracion contrasenya' },
