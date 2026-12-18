@@ -288,6 +288,7 @@ Route::prefix('v1')->group(function () {
             Route::get('export', [\App\Http\Controllers\Api\WorkLogExportController::class, 'export'])->middleware('role:admin,coordinator,hr');
             // Fitxatges sense ubicació per persona (qui ho fa molt més que la resta): només informa.
             Route::get('sense-ubicacio', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'index'])->middleware('role:admin,hr');
+            Route::get('sense-ubicacio-resum', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'resum'])->middleware('role:admin,hr');
             Route::get('sense-ubicacio/{user}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'detall'])->middleware('role:admin,hr');
             // Nota de seguiment (trucada, missatge…) sobre un fitxatge sense ubicació: queda amb qui i quan.
             Route::get('sense-ubicacio-fitxatge/{workLog}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'fitxatge'])->middleware('role:admin,hr');

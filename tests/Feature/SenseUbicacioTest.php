@@ -128,4 +128,11 @@ class SenseUbicacioTest extends TestCase
         $detall = $this->getJson("/api/v1/work-logs/sense-ubicacio/{$a->id}")->assertOk()->json();
         $this->assertSame(['trucada', 'apagada', 'Ho tenia apagat'], [$detall[0]['notes'][0]['tipus'], $detall[0]['notes'][0]['causa'], $detall[0]['notes'][0]['nota']]);
     }
+
+    public function test_resum_ubicacio_respon_per_a_administracio(): void
+    {
+        \Laravel\Sanctum\Sanctum::actingAs(\App\Models\User::factory()->create(['role' => 'admin']));
+        $this->getJson('/api/v1/work-logs/sense-ubicacio-resum')->assertOk()
+            ->assertJsonStructure(['total', 'entrada_pct', 'sortida_pct']);
+    }
 }

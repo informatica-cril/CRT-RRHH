@@ -78,6 +78,34 @@ class SenseUbicacioController extends Controller
             ])->values())->all();
     }
 
+    /**
+     * Resum global per a Gerència/RRHH: de tots els fitxatges de domiciliària del període, quants
+     * porten alguna coordenada (bona o dolenta) a l'entrada i a la sortida, i quants no en porten cap.
+     */
+    public function resum(Request $request)
+    {
+        [$des, $fins] = $this->rang($request);
+        $workTypes = ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'];
+        $ids = User::whereIn('work_type', $workTypes)->pluck('id');
+
+        $logs = WorkLog::whereIn('user_id', $ids)
+            ->whereNotNull('end_time')
+            ->whereDate('date', '>=', $des)->whereDate('date', '<=', $fins)
+            ->get(['start_location_lat', 'end_location_lat']);
+
+        $total = $logs->count();
+        $ambEntrada = $logs->filter(fn ($l) => $l->start_location_lat !== null)->count();
+        $ambSortida = $logs->filter(fn ($l) => $l->end_location_lat !== null)->count();
+
+        return response()->json([
+            'des' => $des, 'fins' => $fins, 'total' => $total,
+            'entrada_amb_ubicacio' => $ambEntrada,
+            'entrada_pct' => $total ? round($ambEntrada * 100 / $total) : 0,
+            'sortida_amb_ubicacio' => $ambSortida,
+            'sortida_pct' => $total ? round($ambSortida * 100 / $total) : 0,
+        ]);
+    }
+
     /** Tot el que se sap d'un fitxatge sense ubicació (causa i permís de cada marca + notes), per a la fitxa del fitxatge. */
     public function fitxatge(WorkLog $workLog)
     {
