@@ -47,6 +47,9 @@
       <label class="text-small text-muted">Acció<br>
         <select class="form-input" v-model="accio" style="width:230px;"><option value="">Totes</option><option v-for="a in resum.accions || []" :key="a" :value="a">{{ etiqueta('auditoria', a) }}</option></select>
       </label>
+      <label class="text-small text-muted">Departament<br>
+        <select class="form-input" v-model="departament" style="width:220px;"><option value="">Tots</option><option v-for="d in resum.departaments || []" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+      </label>
       <label class="text-small text-muted">Centre<br>
         <select class="form-input" v-model="centre" style="width:160px;"><option value="">Tots</option><option v-for="c in resum.centres || []" :key="c" :value="c">{{ c }}</option></select>
       </label>
@@ -144,6 +147,7 @@ const cerca = ref('')
 const desde = ref('')
 const fins = ref('')
 const userId = ref('')
+const departament = ref('')
 const accio = ref(typeof route.query.accio === 'string' ? route.query.accio : '')
 const centre = ref('')
 const ubicacio = ref('')
@@ -166,7 +170,7 @@ const potVeureUbicacio = (log) => (log.action === 'FITXATGE_ENTRADA' || log.acti
 const textAccio = (log) => etiqueta('auditoria', log.action)
 const classeAccio = (log) => (esAvis(log.action) ? 'badge-danger' : 'badge-primary')
 
-const hiHaFiltres = computed(() => !!(desde.value || fins.value || userId.value || accio.value || centre.value || ubicacio.value || nomesAvisos.value || cerca.value))
+const hiHaFiltres = computed(() => !!(desde.value || fins.value || userId.value || departament.value || accio.value || centre.value || ubicacio.value || nomesAvisos.value || cerca.value))
 const maxDia = computed(() => Math.max(1, ...(resum.value.per_dia || []).map(d => d.n)))
 
 function filtres() {
@@ -174,6 +178,7 @@ function filtres() {
   if (desde.value) p.desde = desde.value
   if (fins.value) p.fins = fins.value
   if (userId.value) p.user_id = userId.value
+  if (departament.value) p.departament_id = departament.value
   if (accio.value) p.action = accio.value
   if (centre.value) p.centre = centre.value
   if (ubicacio.value) p.ubicacio = ubicacio.value
@@ -207,13 +212,13 @@ async function exportaCsv() {
 }
 
 function netejaFiltres() {
-  desde.value = fins.value = userId.value = accio.value = centre.value = ubicacio.value = cerca.value = ''
+  desde.value = fins.value = userId.value = departament.value = accio.value = centre.value = ubicacio.value = cerca.value = ''
   nomesAvisos.value = false
 }
 
 onMounted(fetchData)
 let temporitzador = null
-watch([desde, fins, userId, accio, centre, ubicacio, nomesAvisos, cerca], () => {
+watch([desde, fins, userId, departament, accio, centre, ubicacio, nomesAvisos, cerca], () => {
   clearTimeout(temporitzador)
   temporitzador = setTimeout(() => { pagina.value = 1; obert.value = null; fetchData() }, 300)
 })

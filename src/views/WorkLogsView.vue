@@ -192,12 +192,12 @@
               <td v-if="ambCaselles" class="wl-check">
                 <input v-if="seleccionable(log)" type="checkbox" :value="log.id" v-model="seleccionats" title="Seleccionar" />
               </td>
-              <td v-if="authStore.isStaff">{{ getUserName(log.user_id) }}
+              <td v-if="authStore.isStaff" class="wl-c-nom"><span class="wl-nom">{{ getUserName(log.user_id) }}</span>
                 <div v-if="idsMarge.has(log.id)" class="wl-marca-ratxa" title="Aquest fitxatge forma part d'una ratxa de fitxatges seguits fora d'horari">⏰ ratxa fora d'horari · {{ rangRatxa(log.id) }}</div>
               </td>
-              <td>{{ formatDate(log.date) }}</td>
-              <td>{{ formatTime(log.start_time) }}</td>
-              <td>{{ log.end_time ? formatTime(log.end_time) : '—' }}</td>
+              <td class="wl-c-dia">{{ formatDate(log.date) }}</td>
+              <td class="wl-c-hora">{{ formatTime(log.start_time) }}</td>
+              <td class="wl-c-hora">{{ log.end_time ? formatTime(log.end_time) : '—' }}</td>
               <td>
                 <strong v-if="log.end_time" :title="'Hores brutes: ' + formatHM(log.total_hours_worked)">
                   {{ formatHM(log.effective_hours ?? log.total_hours_worked) }}
@@ -234,7 +234,8 @@
                 <!-- Una sola llista del que cal mirar, en frases curtes; si no hi ha res, es diu clarament. -->
                 <div v-if="avisos(log).length && log.status === 'pending'" class="wl-cal-revisar">Cal revisar:</div>
                 <ul v-if="avisos(log).length" class="wl-avisos">
-                  <li v-for="a in avisos(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
+                  <li v-for="a in avisosVisibles(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
+                  <li v-if="avisos(log).length > 3" class="wl-avis-mes"><button type="button" @click="canviaAvisos(log.id)">{{ avisosOberts.includes(log.id) ? 'Mostrar-ne menys' : '+' + (avisos(log).length - 3) + ' més' }}</button></li>
                 </ul>
                 <button v-if="authStore.isStaff && log.end_time" type="button" class="wl-desglos-boto" @click="obreDesglos(log)">🔎 D'on surten els minuts?</button>
                 <!-- Les hores de més es decideixen amb els botons de la columna d'accions. -->
@@ -242,7 +243,7 @@
                 <!-- Si el motiu de per què no s'ha aprovat sol ja surt a la llista d'avisos de dalt (hores extra, temps fora
                      d'horari), no es repeteix. -->
                 <template v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto && motiuRepetit(log)"></template>
-                <span v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto" class="wl-avis-groc wl-motiu" title="Per això no s'ha aprovat sol">• {{ etiqueta('noAuto', log.motiu_no_auto) }}</span>
+                <span v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto" class="wl-avis-groc wl-motiu" title="Per això no s'ha aprovat sol">{{ etiqueta('noAuto', log.motiu_no_auto) }}</span>
                 <span v-else-if="log.status === 'pending' && log.end_time && 'motiu_no_auto' in log" class="wl-ok" title="Compleix les condicions: s'aprova amb «Aprovar els correctes»">✓ Tot quadra</span>
                 <span v-else-if="log.status === 'pending' && log.end_time" class="text-muted">—</span>
                 <span v-else class="text-muted">—</span>
@@ -659,7 +660,11 @@ function avisos(l) {
   if (horesForaHorari(l) > 0) {
     a.push({ text: `${formatHM(horesForaHorari(l))} fora d'horari`, to: 'groc', ajuda: "Temps fet fora de l'horari del servei: compta quan s'aprova el fitxatge" })
   }
-  if (zonaDesconeguda(l) && l.status === 'pending' && l.end_time) {
+  if (l.ubicacio_causa === 'denegat' && l.status === 'pending' && l.end_time) {
+    a.push({ text: "🚫 Permís d'ubicació denegat", to: 'vermell', ajuda: "La persona té denegat el permís de ubicació al dispositiu. Truca-li i anota-ho al detall (Seguiment)." })
+  } else if (l.ubicacio_causa === 'senyal' && l.status === 'pending' && l.end_time) {
+    a.push({ text: '📡 Ubicació apagada o sense senyal', to: 'groc', ajuda: "Permís concedit, però el dispositiu no ha donat posició (ubicació apagada, sense senyal o error)." })
+  } else if (zonaDesconeguda(l) && l.status === 'pending' && l.end_time) {
     a.push({ text: '📍 Sense ubicació', to: 'neutre', ajuda: "S'ha fitxat sense GPS: no es pot saber si era a la zona. Revisa el motiu que ha escrit." })
   }
   // Fitxar fora de la zona: es diu clarament a la fila (i la fila es pinta rogenca) mentre no es revisi.
@@ -823,6 +828,7 @@ const filtres = [
   { clau: 'encurs', nom: 'Treballant ara', icona: '🟢', to: 'neutre', fn: l => !l.end_time && diaDe(l) === avui() },  // Qui és treballant ara (va entrar avui) i qui es va deixar la sortida un altre dia, per separat.
   { clau: 'perrevisar', nom: 'Per revisar', icona: '👀', to: 'groc', fn: l => l.status === 'pending' && !!l.end_time },
   { clau: 'marge', nom: "Fora d'horari seguit", icona: '⏰', to: 'taronja', fn: l => idsMarge.value.has(l.id) },
+  { clau: 'permisdenegat', nom: "Permís d'ubicació denegat", icona: '🚫', to: 'vermell', fn: l => l.ubicacio_causa === 'denegat' },
   { clau: 'senseubicacio', nom: 'Sense ubicació (sense GPS)', icona: '📍', to: 'neutre', fn: l => l.status !== 'rejected' && zonaDesconeguda(l) && !!l.end_time },
   { clau: 'forazona', nom: 'Fora de zona', icona: '📍', to: 'vermell', fn: l => l.status !== 'rejected' && esForaZona(l) },
   { clau: 'forahorari', nom: "Fora d'horari per revisar", icona: '🕘', to: 'taronja', fn: l => l.status !== 'rejected' && horesForaHorari(l) > 0 },
@@ -1205,6 +1211,10 @@ function openModify(_log) { /* To be implemented: edit form */ }
 function getUserName(id) { 
   return users.value.find(u => u.id === id)?.name || '—' 
 }
+// «Què cal revisar»: tres etiquetes i un «+N més» (el que cal mirar primer queda a dalt, la resta es desplega).
+const avisosOberts = ref([])
+const avisosVisibles = (log) => (avisosOberts.value.includes(log.id) ? avisos(log) : avisos(log).slice(0, 3))
+const canviaAvisos = (id) => { avisosOberts.value = avisosOberts.value.includes(id) ? avisosOberts.value.filter(x => x !== id) : [...avisosOberts.value, id] }
 function formatDate(d) { return new Date(d).toLocaleDateString(i18n.locale === 'ca' ? 'ca-ES' : 'es-ES', { weekday: 'short', day: 'numeric', month: 'short' }) }
 function formatTime(d) { return new Date(d).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }
 function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-success': s === 'approved', 'badge-danger': s === 'rejected' } }
@@ -1324,4 +1334,37 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-denegat { color: var(--color-danger); font-weight: 600; white-space: normal; max-width: 320px; }
 .wl-justificacio { white-space: normal; max-width: 320px; }
 .wl-no-quadra { display: block; color: #92400E; font-weight: 600; }
+
+/* ── Aspecte renovat: columnes més amples, avisos en etiquetes i accions compactes ── */
+.page-header { gap: 14px 24px; align-items: flex-start; }
+.page-header > div:first-child { flex: 1 1 260px; min-width: 0; }
+.page-header .page-title { font-family: var(--font-heading); }
+.page-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 820px; }
+.page-actions .form-select { width: auto; min-width: 200px; flex: 0 0 auto; }
+.wl-c-nom { min-width: 190px; }
+.wl-nom { font-weight: 600; color: var(--color-text, #1A202C); }
+.wl-c-dia { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-secondary, #718096); }
+.wl-c-hora { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.card .table-container th { font-family: var(--font-heading); font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; }
+.table-container tbody tr { transition: background var(--transition-fast, 150ms ease); }
+.table-container tbody tr:hover td { background: var(--color-bg-hover, #EDF2F7); }
+.wl-fila-zona:hover td { background: rgba(220, 38, 38, .11) !important; }
+.wl-avisos { flex-direction: row; flex-wrap: wrap; gap: 5px; }
+.wl-avisos li, .wl-motiu { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: .72rem; font-weight: 600; line-height: 1.35; background: #eef2f6; color: #475569; }
+.wl-motiu { margin-top: 5px; }
+.wl-motiu.wl-avis-groc { background: #FEF3C7; color: #92400E; }
+.wl-avisos li::before { content: none; }
+.wl-avisos li.wl-avis-groc { background: #FEF3C7; color: #92400E; }
+.wl-avisos li.wl-avis-vermell { background: #FDECEA; color: #A12A22; }
+.wl-avisos li.wl-avis-neutre { background: #EEF2F6; color: #475569; }
+.wl-avisos li.wl-avis-mes { background: transparent; padding: 0; }
+.wl-avis-mes button { border: 0; background: transparent; color: var(--color-primary, #1A3A5C); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; padding: 3px 4px; }
+.wl-cal-revisar { font-family: var(--font-heading); font-size: .66rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--color-text-secondary, #718096); }
+.wl-accions { min-width: 170px; }
+.wl-accions .btn-sm { padding: 5px 10px; font-size: .78rem; border-radius: 8px; }
+.wl-accions .btn-success { background: #E7F6EA; color: #1E6B34; border: 1px solid #BFE3C6; }
+.wl-accions .btn-success:hover:not(:disabled) { background: #4CAF50; color: #fff; border-color: #4CAF50; }
+.wl-accions .btn-danger { background: #FDECEA; color: #A12A22; border: 1px solid #F3C9C5; }
+.wl-accions .btn-danger:hover:not(:disabled) { background: #EF4444; color: #fff; border-color: #EF4444; }
+@media (prefers-reduced-motion: reduce) { .table-container tbody tr { transition: none; } }
 </style>

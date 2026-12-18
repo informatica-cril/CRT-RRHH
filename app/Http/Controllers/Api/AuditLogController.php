@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Support\DispositiuInfo;
+use App\Support\FiltreDepartament;
 use Illuminate\Http\Request;
 
 class AuditLogController extends Controller
@@ -19,6 +20,7 @@ class AuditLogController extends Controller
             'desde' => 'nullable|date_format:Y-m-d',
             'fins' => 'nullable|date_format:Y-m-d',
             'user_id' => 'nullable|integer',
+            'departament_id' => 'nullable|integer',
             'action' => 'nullable|string|max:80',
             'entity_type' => 'nullable|string|max:80',
             'q' => 'nullable|string|max:100',
@@ -32,9 +34,10 @@ class AuditLogController extends Controller
     /** Filtres comuns al llistat, al resum i a l'exportació (així les xifres sempre quadren). */
     private function filtrada(Request $request)
     {
-        $query = AuditLog::with('user:id,name');
+        $query = AuditLog::with('user:id,name,role,work_type');
 
         if ($request->filled('user_id')) $query->where('user_id', $request->user_id);
+        if ($request->filled('departament_id')) FiltreDepartament::aplica($query, $request->departament_id);
         if ($request->filled('action')) $query->where('action', $request->action);
         if ($request->filled('entity_type')) $query->where('entity_type', $request->entity_type);
         if ($request->filled('desde')) $query->whereDate('created_at', '>=', $request->desde);
@@ -88,6 +91,7 @@ class AuditLogController extends Controller
             // Per als desplegables de filtre (de tota la taula, no només del període).
             'accions' => AuditLog::query()->distinct()->orderBy('action')->pluck('action'),
             'centres' => \App\Support\CentreIp::noms(),
+            'departaments' => FiltreDepartament::opcions(),
             'entitats' => AuditLog::query()->whereNotNull('entity_type')->distinct()->orderBy('entity_type')->pluck('entity_type'),
         ]);
     }
@@ -99,13 +103,13 @@ class AuditLogController extends Controller
     public function export(Request $request)
     {
         $this->validar($request);
-        $query = $this->filtrada($request)->orderBy('created_at', 'desc')->orderByDesc('id');
+        $query = $this->filtrada($request)->with('user.departments')->orderBy('created_at', 'desc')->orderByDesc('id');
         $max = 50000;
 
         try {
             AuditLog::create([
                 'user_id' => $request->user()->id, 'action' => 'EXPORT_AUDITORIA', 'entity_type' => 'audit_logs',
-                'description' => 'Exportació CSV de l\'auditoria (filtres: ' . (json_encode($request->only(['desde', 'fins', 'user_id', 'action', 'entity_type', 'q', 'centre', 'ubicacio', 'nomes_avisos']), JSON_UNESCAPED_UNICODE)) . ')',
+                'description' => 'Exportació CSV de l\'auditoria (filtres: ' . (json_encode($request->only(['desde', 'fins', 'user_id', 'departament_id', 'action', 'entity_type', 'q', 'centre', 'ubicacio', 'nomes_avisos']), JSON_UNESCAPED_UNICODE)) . ')',
                 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
             ]);
         } catch (\Throwable $e) { /* la traça no bloqueja */ }
@@ -115,7 +119,7 @@ class AuditLogController extends Controller
         return response()->streamDownload(function () use ($query, $max, $neteja) {
             $o = fopen('php://output', 'w');
             fwrite($o, "\xEF\xBB\xBF");
-            fputcsv($o, ['Data', 'Persona', 'Acció', 'Entitat', 'Detall', 'Ubicació', 'IP', 'Centre', 'Marca', 'Model', 'Navegador', 'Sistema'], ';');
+            fputcsv($o, ['Data', 'Persona', 'Acció', 'Entitat', 'Detall', 'Ubicació', 'IP', 'Centre', 'Marca', 'Model', 'Navegador', 'Sistema', 'Departament'], ';');
             $n = 0;
             foreach ($query->lazyById(1000, 'id') as $l) {
                 if (++$n > $max) break;
@@ -123,6 +127,7 @@ class AuditLogController extends Controller
                 fputcsv($o, array_map($neteja, [
                     $l->created_at?->format('Y-m-d H:i:s'), $l->user?->name ?? 'Sistema', $l->action, $l->entity_type, $l->description, $l->ubicacio === null ? '' : ($l->ubicacio ? 'amb' : 'sense'), $l->ip_address, $l->centre,
                     $d['marca'], $d['model'], $d['navegador'], $d['so'],
+                    FiltreDepartament::text($l->user),
                 ]), ';');
             }
             fclose($o);

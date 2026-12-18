@@ -289,6 +289,9 @@ Route::prefix('v1')->group(function () {
             // Fitxatges sense ubicació per persona (qui ho fa molt més que la resta): només informa.
             Route::get('sense-ubicacio', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'index'])->middleware('role:admin,hr');
             Route::get('sense-ubicacio/{user}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'detall'])->middleware('role:admin,hr');
+            // Nota de seguiment (trucada, missatge…) sobre un fitxatge sense ubicació: queda amb qui i quan.
+            Route::get('sense-ubicacio-fitxatge/{workLog}', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'fitxatge'])->middleware('role:admin,hr');
+            Route::post('sense-ubicacio-notes', [\App\Http\Controllers\Api\SenseUbicacioController::class, 'novaNota'])->middleware('role:admin,hr');
             // Full mensual d'una persona (PDF o Word) amb signatura de la persona i de l'empresa.
             Route::get('full-mensual', [\App\Http\Controllers\Api\FullMensualController::class, 'show'])->middleware('role:admin,coordinator,hr');
             // Aprovar una selecció de fitxatges d'una sola vegada.

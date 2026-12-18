@@ -29,11 +29,13 @@ import api from '../services/apiClient'
 const authStore = useAuthStore()
 const router = useRouter()
 const items = ref([])
-const CLAU_AMAGADES = 'notifs_amagades'
+// Una clau per usuari: en un aparell compartit (tablet), que algú fitxi no ha de fer aparèixer
+// els avisos que una altra persona ja havia amagat, ni a l'inrevés.
+const clauAmagades = () => `notifs_amagades_${authStore.userId || 'anon'}`
 const AMAGADA_MS = 12 * 3600 * 1000       // la ✕ es recorda 12 h, també si es recarrega la pàgina
 const llegeixAmagades = () => {
   try {
-    const o = JSON.parse(localStorage.getItem(CLAU_AMAGADES) || '{}'), ara = Date.now()
+    const o = JSON.parse(localStorage.getItem(clauAmagades()) || '{}'), ara = Date.now()
     return Object.keys(o).filter(id => ara - o[id] < AMAGADA_MS)
   } catch (e) { return [] }
 }
@@ -41,9 +43,9 @@ const desaAmagades = () => {
   try {
     const ara = Date.now(), o = {}
     let abans = {}
-    try { abans = JSON.parse(localStorage.getItem(CLAU_AMAGADES) || '{}') } catch (e) { /* res */ }
+    try { abans = JSON.parse(localStorage.getItem(clauAmagades()) || '{}') } catch (e) { /* res */ }
     amagades.forEach(id => { o[id] = abans[id] || ara })
-    localStorage.setItem(CLAU_AMAGADES, JSON.stringify(o))
+    localStorage.setItem(clauAmagades(), JSON.stringify(o))
   } catch (e) { /* sense emmagatzematge: només es recorda mentre la pàgina és oberta */ }
 }
 const amagades = reactive(new Set(llegeixAmagades()))   // amagades amb la ✕: tornen només si en surt una de nova
@@ -102,8 +104,16 @@ function arrenca() {
 }
 
 onMounted(() => { arrenca(); document.addEventListener('visibilitychange', carrega); window.addEventListener('incidencies-vistes', carrega) })
-onUnmounted(() => { clearInterval(timer); document.removeEventListener('visibilitychange', carrega); window.removeEventListener('incidencies-vistes', carrega) })
-watch(() => authStore.userId, (id, antic) => { items.value = []; vistes.clear(); if (antic) { amagades.clear(); desaAmagades() } id ? arrenca() : clearInterval(timer) })
+onUnmounted(() => { atura(); clearInterval(timer); document.removeEventListener('visibilitychange', carrega); window.removeEventListener('incidencies-vistes', carrega) })
+watch(() => authStore.userId, (id, antic) => {
+  items.value = []; vistes.clear()
+  // Es recarreguen les «amagades» de l'usuari actual (clau pròpia): abans s'esborraven del tot
+  // en qualsevol canvi de userId —també un simple refresc de sessió en tornar a obrir l'app—,
+  // fent reaparèixer avisos que ja s'havien tancat amb la ✕.
+  amagades.clear()
+  llegeixAmagades().forEach(x => amagades.add(x))
+  id ? arrenca() : clearInterval(timer)
+})
 </script>
 
 <style scoped>

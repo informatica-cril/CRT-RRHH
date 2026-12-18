@@ -3,7 +3,7 @@
     <div class="tr-cap" data-tour="cap">
       <div>
         <h1 class="page-title">{{ salutacio }}, {{ nomCurt }}</h1>
-        <p class="page-subtitle">{{ avui }} · Aquí només surt el que has de fer. La resta és a «Totes les opcions».</p>
+        <p class="page-subtitle">{{ avui }} · <template v-if="carregant || error">El que has de fer, en un sol lloc.</template><template v-else-if="pendents.length">{{ totalPendents }} {{ totalPendents === 1 ? 'cosa pendent' : 'coses pendents' }} en {{ pendents.length }} {{ pendents.length === 1 ? 'tasca' : 'tasques' }}.</template><template v-else>Tot al dia. No tens res pendent.</template></p>
       </div>
       <button type="button" class="btn btn-secondary" @click="iniciaRecorregut">🧭 Ensenya'm com funciona</button>
     </div>
@@ -21,32 +21,46 @@
       </div>
     </div>
 
+    <!-- Mapa de treballadors per zona: a dalt de tot, igual que a l'Inici de l'administrador -->
+    <MapaZones class="tr-mapa" data-tour="mapa" />
+
     <div v-if="carregant" class="tr-buit">Mirant què tens pendent…</div>
     <div v-else-if="error" class="tr-buit">No s'han pogut carregar els pendents. Torna-ho a provar d'aquí a una estona.</div>
 
     <template v-else>
-      <section data-tour="avui">
-        <h2 class="tr-seccio">Cada dia</h2>
-        <div class="tr-graella">
-          <TargetaTasca v-for="tasca in diaries" :key="tasca.clau" :tasca="tasca" :n="n(tasca)"
-            :ajuda-oberta="ajuda === tasca.clau" @ajuda="commutaAjuda(tasca.clau)" />
+      <!-- Una sola llista: primer el que té feina, ordenat com abans (cada dia, després setmanal). -->
+      <section data-tour="llista">
+        <h2 class="tr-seccio">Per fer ara</h2>
+        <div v-if="!pendents.length" class="tr-res">✓ Tot al dia. Torna-hi quan t'arribi un avís.</div>
+        <div v-else class="tr-llista">
+          <div v-for="(t, i) in pendents" :key="t.clau" class="tr-fila-wrap">
+            <div class="tr-fila">
+              <span class="tr-t-ico">{{ t.icona }}</span>
+              <div class="tr-fila-text">
+                <div class="tr-t-titol">{{ t.titol }}<span v-if="t.setmanal" class="tr-etiqueta">setmanal</span></div>
+                <div class="tr-t-que">{{ t.que }}</div>
+              </div>
+              <div class="tr-t-n">{{ n(t) }}</div>
+              <router-link :to="t.to" class="btn btn-primary tr-t-boto" :data-tour="i === 0 ? 'boto' : undefined">{{ t.boto }} →</router-link>
+              <button type="button" class="tr-q" :data-tour="i === 0 ? 'ajuda' : undefined" :aria-label="`Què és «${t.titol}»?`" title="Què és això?"
+                :aria-expanded="ajuda === t.clau" @click="commutaAjuda(t.clau)">?</button>
+            </div>
+            <div v-if="ajuda === t.clau" class="tr-t-ajuda">{{ t.ajuda }}</div>
+          </div>
         </div>
-      </section>
 
-      <section data-tour="setmana">
-        <h2 class="tr-seccio">Aquesta setmana</h2>
-        <div class="tr-graella petita">
-          <TargetaTasca v-for="tasca in setmanals" :key="tasca.clau" :tasca="tasca" :n="n(tasca)" petita
-            :ajuda-oberta="ajuda === tasca.clau" @ajuda="commutaAjuda(tasca.clau)" />
+        <div v-if="pendents.length && alDia.length" class="tr-aldia">
+          <span class="tr-aldia-t">✓ Al dia</span>
+          <router-link v-for="t in alDia" :key="t.clau" :to="t.to" class="tr-aldia-i" :title="t.que">{{ t.icona }} {{ t.titol }}</router-link>
         </div>
       </section>
 
       <section data-tour="rapid">
         <h2 class="tr-seccio">Accions ràpides</h2>
         <div class="tr-rapides">
-          <router-link v-for="a in RAPIDES" :key="a.nom" :to="a.to" class="tr-rapida" :class="{ discreta: a.discreta }">
+          <router-link v-for="a in RAPIDES" :key="a.nom" :to="a.to" class="tr-rapida" :class="{ discreta: a.discreta }" :title="a.ajuda">
             <span class="tr-rapida-ico">{{ a.icona }}</span>
-            <span><strong>{{ a.nom }}</strong><small>{{ a.ajuda }}</small></span>
+            <strong>{{ a.nom }}</strong>
           </router-link>
         </div>
       </section>
@@ -55,14 +69,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, h } from 'vue'
-import { RouterLink } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import api from '../services/apiClient'
+import MapaZones from './MapaZones.vue'
 import { useAuthStore } from '../stores/auth'
 
-// Tauler senzill per a RRHH: les mateixes cues que la Safata (/v1/safata/resum), però ordenades
-// per quan toca fer-les i amb una explicació curta a cada una. Les que estan a zero també surten
-// («Tot al dia»), perquè la persona sàpiga que hi són i que no ha de fer res.
+// Tauler senzill per a RRHH: les mateixes cues que la Safata (/v1/safata/resum), en una sola llista:
+// primer les tasques amb feina i, en una línia, les que estan al dia. Cada una porta una explicació curta («?»).
 const DIARIES = [
   { clau: 'fitxatges', cues: ['fitxatges'], icona: '⏱', titol: 'Fitxatges per validar', to: '/work-logs', boto: 'Revisar fitxatges',
     que: 'Jornades acabades que encara ningú ha aprovat.',
@@ -106,10 +119,10 @@ const RAPIDES = [
 ]
 const PASSOS = [
   { on: 'cap', text: "Hola! Aquest és el teu tauler. Aquí només surt el que has de fer, i res més." },
-  { on: 'avui', text: "Això és la feina de cada dia. Cada targeta és una tasca, i el número diu quantes coses tens pendents. Si surt «Tot al dia» en verd, no has de fer res." },
-  { on: 'boto', text: "Prem el botó de la targeta i aniràs directament a la pantalla on es fa aquella feina." },
+  { on: 'mapa', text: "A dalt tens el mapa: a quina zona va cada persona. Pots cercar una persona o un codi postal." },
+  { on: 'llista', text: "Això és el que tens pendent. Cada fila és una tasca i el número diu quantes coses hi ha. Si no hi ha res, ho diu i ja pots descansar." },
+  { on: 'boto', text: "Prem el botó de la fila i aniràs directament a la pantalla on es fa aquella feina." },
   { on: 'ajuda', text: "Si no saps què és alguna cosa, prem el botó ? i t'explicarem què és i què has de fer." },
-  { on: 'setmana', text: "Això no corre tant: n'hi ha prou que ho miris un cop a la setmana." },
   { on: 'rapid', text: "I aquí tens les coses que es fan de tant en tant: buscar algú, donar d'alta una persona o treure l'informe del mes. Si busques una altra pantalla, és a «Totes les opcions»." },
 ]
 const CLAU_VIST = 'crt_tauler_recorregut_vist'
@@ -128,8 +141,10 @@ const avui = computed(() => {
   return s.charAt(0).toUpperCase() + s.slice(1)
 })
 const n = (tasca) => tasca.cues.reduce((s, c) => s + (cues.value[c] || 0), 0)
-const diaries = computed(() => DIARIES.filter(t => !t.nomesSiN || n(t) > 0))
-const setmanals = computed(() => SETMANALS)
+const totes = computed(() => [...DIARIES, ...SETMANALS.map(t => ({ ...t, setmanal: true }))].filter(t => !t.nomesSiN || n(t) > 0))
+const pendents = computed(() => totes.value.filter(t => n(t) > 0))
+const alDia = computed(() => totes.value.filter(t => n(t) === 0))
+const totalPendents = computed(() => pendents.value.reduce((s, t) => s + n(t), 0))
 
 function commutaAjuda(clau) { ajuda.value = ajuda.value === clau ? null : clau }
 
@@ -156,8 +171,8 @@ function marca(on) {
 }
 async function anarA(i) {
   pas.value = i
-  // Els passos del botó i de l'ajuda marquen la primera targeta; l'ajuda només és oberta al seu pas.
-  ajuda.value = PASSOS[i].on === 'ajuda' ? diaries.value[0]?.clau : null
+  // L'explicació del «?» només és oberta al seu pas (la de la primera tasca).
+  ajuda.value = PASSOS[i].on === 'ajuda' ? pendents.value[0]?.clau : null
   await nextTick()
   marca(PASSOS[i].on)
 }
@@ -171,6 +186,7 @@ function tancaRecorregut() {
 
 let interval = null
 const enCanviar = () => carrega()
+// El recorregut ja no comença sol (tapava el tauler a qui només volia treballar): és el botó de dalt.
 onMounted(async () => {
   await carrega()
   interval = setInterval(carrega, 60000)
@@ -185,69 +201,45 @@ onUnmounted(() => {
   window.removeEventListener('crt:canvi-dades', enCanviar)
   document.querySelectorAll('.tr-marcat').forEach(el => el.classList.remove('tr-marcat'))
 })
-
-// Targeta d'una tasca: número gran, què és, botó per anar-hi i «?» amb l'explicació.
-const TargetaTasca = {
-  props: { tasca: Object, n: Number, petita: Boolean, ajudaOberta: Boolean },
-  emits: ['ajuda'],
-  setup(props, { emit }) {
-    return () => {
-      const t = props.tasca
-      const alDia = props.n === 0
-      const primera = t === DIARIES[0]
-      return h('div', { class: ['tr-targeta', { petita: props.petita, aldia: alDia }] }, [
-        h('button', { type: 'button', class: 'tr-q', 'aria-label': `Què és «${t.titol}»?`, title: 'Què és això?',
-          'data-tour': primera ? 'ajuda' : undefined, onClick: () => emit('ajuda') }, '?'),
-        h('div', { class: 'tr-t-cap' }, [h('span', { class: 'tr-t-ico' }, t.icona), h('span', { class: 'tr-t-titol' }, t.titol)]),
-        alDia
-          ? h('div', { class: 'tr-t-ok' }, '✓ Tot al dia')
-          : h('div', { class: 'tr-t-n' }, [String(props.n), h('small', props.n === 1 ? ' pendent' : ' pendents')]),
-        h('div', { class: 'tr-t-que' }, t.que),
-        props.ajudaOberta ? h('div', { class: 'tr-t-ajuda' }, t.ajuda) : null,
-        h(RouterLink, { to: t.to, class: ['btn', alDia ? 'btn-secondary' : 'btn-primary', 'tr-t-boto'],
-          'data-tour': primera ? 'boto' : undefined }, () => (alDia ? 'Obrir' : `${t.boto} →`)),
-      ])
-    }
-  },
-}
 </script>
 
 <style scoped>
 .tr { padding-bottom: 100px; }
 .tr-cap { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .tr-seccio { font-size: 1.05rem; font-weight: 700; margin: 24px 0 12px; color: var(--color-text); }
-.tr-graella { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.tr-graella.petita { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.tr-mapa { margin: 8px 0 4px; }
 .tr-buit { padding: 40px 0; text-align: center; color: var(--color-text-secondary); }
+.tr-res { padding: 28px; text-align: center; font-weight: 700; color: var(--color-success); background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; }
 
-.tr :deep(.tr-targeta) { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 18px 20px;
-  background: var(--color-bg-card); border: 1px solid var(--color-border); border-left: 5px solid var(--color-warning); border-radius: 12px; }
-.tr :deep(.tr-targeta.aldia) { border-left-color: var(--color-success); }
-.tr :deep(.tr-targeta.petita) { padding: 14px 16px; }
-.tr :deep(.tr-q) { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 50%;
-  border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text-secondary);
-  font-weight: 700; cursor: pointer; }
-.tr :deep(.tr-q:hover) { border-color: var(--color-primary); color: var(--color-primary); }
-.tr :deep(.tr-t-cap) { display: flex; align-items: center; gap: 10px; padding-right: 36px; }
-.tr :deep(.tr-t-ico) { font-size: 1.4rem; }
-.tr :deep(.tr-t-titol) { font-weight: 700; font-size: 1rem; }
-.tr :deep(.tr-t-n) { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--color-warning); }
-.tr :deep(.tr-t-n small) { font-size: .85rem; font-weight: 600; color: var(--color-text-secondary); }
-.tr :deep(.tr-targeta.petita .tr-t-n) { font-size: 1.5rem; }
-.tr :deep(.tr-t-ok) { font-size: 1.1rem; font-weight: 700; color: var(--color-success); }
-.tr :deep(.tr-t-que) { font-size: .88rem; color: var(--color-text-secondary); }
-.tr :deep(.tr-t-ajuda) { font-size: .88rem; line-height: 1.5; padding: 10px 12px; border-radius: 8px;
+.tr-llista { display: flex; flex-direction: column; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+.tr-fila-wrap + .tr-fila-wrap { border-top: 1px solid var(--color-border-light); }
+.tr-fila { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-left: 5px solid var(--color-warning); }
+.tr-t-ico { font-size: 1.4rem; flex: none; }
+.tr-fila-text { flex: 1; min-width: 0; }
+.tr-t-titol { font-weight: 700; font-size: 1rem; }
+.tr-etiqueta { margin-left: 8px; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--color-text-secondary); }
+.tr-t-que { font-size: .85rem; color: var(--color-text-secondary); margin-top: 2px; }
+.tr-t-n { font-size: 1.8rem; font-weight: 800; line-height: 1; color: var(--color-warning); min-width: 56px; text-align: right; flex: none; }
+.tr-t-boto { flex: none; min-height: 40px; justify-content: center; text-decoration: none; }
+.tr-q { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--color-bg);
+  color: var(--color-text-secondary); font-weight: 700; cursor: pointer; }
+.tr-q:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.tr-t-ajuda { font-size: .88rem; line-height: 1.5; margin: 0 18px 14px 56px; padding: 10px 12px; border-radius: 8px;
   background: var(--color-primary-bg); color: var(--color-text); }
-.tr :deep(.tr-t-boto) { margin-top: auto; justify-content: center; min-height: 42px; text-decoration: none; }
 
-.tr-rapides { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.tr-rapida { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; text-decoration: none;
+.tr-aldia { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.tr-aldia-t { font-size: .82rem; font-weight: 700; color: var(--color-success); margin-right: 4px; }
+.tr-aldia-i { font-size: .82rem; padding: 5px 12px; border-radius: 999px; text-decoration: none; color: var(--color-text-secondary);
+  background: var(--color-bg-card); border: 1px solid var(--color-border); }
+.tr-aldia-i:hover { border-color: var(--color-primary); color: var(--color-primary); }
+
+.tr-rapides { display: flex; flex-wrap: wrap; gap: 10px; }
+.tr-rapida { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 10px; text-decoration: none;
   background: var(--color-bg-card); border: 1px solid var(--color-border); color: var(--color-text); }
 .tr-rapida:hover { border-color: var(--color-primary); }
 .tr-rapida.discreta { background: transparent; }
-.tr-rapida-ico { font-size: 1.3rem; }
-.tr-rapida strong { display: block; font-size: .92rem; }
-.tr-rapida small { display: block; font-size: .8rem; color: var(--color-text-secondary); }
+.tr-rapida-ico { font-size: 1.2rem; }
+.tr-rapida strong { font-size: .9rem; }
 
 .tr-guia { position: sticky; top: 8px; z-index: 20; margin: 12px 0; padding: 14px 16px; border-radius: 12px;
   background: var(--color-bg-card); border: 2px solid var(--color-primary); box-shadow: var(--shadow-md); }
@@ -255,6 +247,15 @@ const TargetaTasca = {
 .tr-guia-text { font-size: .98rem; line-height: 1.5; }
 .tr-guia-botons { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
 
-.tr :deep(.tr-marcat) { outline: 3px solid var(--color-primary); outline-offset: 6px; border-radius: 12px; }
+.tr :deep(.tr-marcat), .tr .tr-marcat { outline: 3px solid var(--color-primary); outline-offset: 6px; border-radius: 12px; }
 .tr section.tr-marcat .tr-seccio { margin-top: 12px; }
+
+@media (max-width: 700px) {
+  .tr-fila { flex-wrap: wrap; row-gap: 10px; }
+  .tr-fila-text { flex-basis: calc(100% - 100px); }
+  .tr-t-n { order: 2; min-width: 0; }
+  .tr-t-boto { order: 3; flex: 1; }
+  .tr-q { order: 4; }
+  .tr-t-ajuda { margin-left: 18px; }
+}
 </style>

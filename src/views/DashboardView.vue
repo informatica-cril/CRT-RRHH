@@ -21,6 +21,9 @@
       </div>
     </div>
 
+    <!-- Mapa de treballadors per zona: a dalt de tot, igual que al tauler de RRHH -->
+    <MapaZones v-if="authStore.isAdmin && activeTab !== 'menu'" class="dash-mapa" />
+
     <!-- Stats Cards -->
     <div class="stats-grid" id="stats-grid" v-if="activeTab !== 'menu'">
       <div class="stat-card primary" v-if="authStore.isAdmin">
@@ -40,69 +43,33 @@
       <div class="stat-card">
         <div class="stat-label">{{ t('hours_month') }}</div>
         <div class="stat-value">{{ hoursMonth }}</div>
+        <div class="text-small text-muted" style="margin-top:4px;">{{ totalExtraHours }} d'hores extres</div>
       </div>
-      <div class="stat-card" v-if="authStore.isAdmin">
+      <div class="stat-card stat-clicable" v-if="authStore.isAdmin" role="link" tabindex="0" @click="$router.push('/safata')" @keydown.enter="$router.push('/safata')" title="Obrir la safata d'avisos">
         <div class="stat-label">{{ t('pending_requests') }}</div>
         <div class="stat-value">{{ pendingRequests }}</div>
+        <div class="text-small" style="margin-top:4px;color:var(--color-accent);">Obrir la safata →</div>
       </div>
     </div>
 
-    <div class="dashboard-grid" v-if="activeTab !== 'menu'">
-      <!-- Left Column: Weekly Chart + Activity -->
+
+    <div class="dashboard-grid" :class="{ 'dash-sol': authStore.isAdmin }" v-if="activeTab !== 'menu'">
+      <!-- Esquerra: el que passa avui -->
       <div>
-        <!-- Weekly Chart (Desktop/Tablet) -->
-        <div class="card hide-on-mobile" id="weekly-chart">
-          <div class="card-header">
-            <h3 class="card-title">{{ t('weekly_summary') }}</h3>
-          </div>
-          <div class="chart-bars">
-            <div class="chart-bar-group" v-for="(day, index) in weekDays" :key="index">
-              <div class="chart-bar" :class="{ highlight: index === todayIndex }"
-                :style="{ height: day.height + 'px' }"></div>
-              <span class="chart-bar-label">{{ day.label }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Weekly Summary List (Mobile) -->
-        <div class="card show-on-mobile" id="weekly-summary-mobile">
-          <div class="card-header">
-            <h3 class="card-title">{{ t('weekly_summary') }}</h3>
-          </div>
-          <div class="mobile-summary-list">
-            <div v-for="(day, index) in weekDays" :key="index" class="mobile-summary-item" 
-              :style="index === todayIndex ? 'border-left: 3px solid var(--color-accent)' : ''">
-              <span class="mobile-summary-day">{{ day.fullLabel || day.label }}</span>
-              <span class="mobile-summary-value">{{ formatHM(day.hours) }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Admin Analytics Chart (Desktop/Tablet) -->
-        <div v-if="authStore.isAdmin" class="card mt-lg hide-on-mobile" id="admin-analytics-chart">
-          <div class="card-header">
-            <h3 class="card-title">📊 Analítica Mensual</h3>
-            <div class="text-small text-muted">Evolució d'Hores Extres i Absències (6 mesos)</div>
-          </div>
-          <div style="height: 250px; position: relative; width: 100%; min-width: 0;">
-            <Bar v-if="analyticsChartData" :data="analyticsChartData" :options="chartOptions" />
-            <div v-else class="empty-state">Carregant dades...</div>
-          </div>
-        </div>
-
         <!-- Admin: Recent Activity -->
-        <div v-if="authStore.isAdmin" class="card mt-lg" id="admin-activity">
+        <div v-if="authStore.isAdmin" class="card" id="admin-activity">
           <div class="card-header">
-            <h3 class="card-title">{{ t('recent_activity') }}</h3>
+            <h3 class="card-title">Fitxatges d'avui</h3>
+            <div class="text-small text-muted">{{ recentLogs.length }} {{ recentLogs.length === 1 ? 'fitxatge' : 'fitxatges' }} · {{ avuEnCurs }} en curs</div>
           </div>
           
           <div v-if="recentLogs.length === 0" class="empty-state">
-            <p>{{ t('loading') }}</p>
+            <p>Encara no hi ha cap fitxatge avui.</p>
           </div>
           
           <template v-else>
             <!-- Desktop Table View -->
-            <div class="table-responsive hide-on-mobile">
+            <div class="table-responsive hide-on-mobile act-scroll">
               <table>
                 <thead>
                   <tr>
@@ -134,7 +101,7 @@
             </div>
 
             <!-- Mobile Card List View -->
-            <div class="mobile-activity-list show-on-mobile">
+            <div class="mobile-activity-list show-on-mobile act-scroll">
               <div v-for="log in recentLogs" :key="log.id" class="mobile-log-card" @click="$router.push(`/work-logs/${log.id}/detail`)">
                 <div class="mobile-log-header">
                   <div class="mobile-log-name">{{ nomBonic(getUserName(log.user_id)) }}</div>
@@ -157,6 +124,34 @@
           </template>
         </div>
 
+        <!-- Weekly Chart (Desktop/Tablet) -->
+        <div class="card hide-on-mobile" :class="{ 'mt-lg': authStore.isAdmin }" id="weekly-chart">
+          <div class="card-header">
+            <h3 class="card-title">{{ t('weekly_summary') }}</h3>
+          </div>
+          <div class="chart-bars">
+            <div class="chart-bar-group" v-for="(day, index) in weekDays" :key="index">
+              <div class="chart-bar" :class="{ highlight: index === todayIndex }"
+                :style="{ height: day.height + 'px' }"></div>
+              <span class="chart-bar-label">{{ day.label }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weekly Summary List (Mobile) -->
+        <div class="card show-on-mobile" :class="{ 'mt-lg': authStore.isAdmin }" id="weekly-summary-mobile">
+          <div class="card-header">
+            <h3 class="card-title">{{ t('weekly_summary') }}</h3>
+          </div>
+          <div class="mobile-summary-list">
+            <div v-for="(day, index) in weekDays" :key="index" class="mobile-summary-item" 
+              :style="index === todayIndex ? 'border-left: 3px solid var(--color-accent)' : ''">
+              <span class="mobile-summary-day">{{ day.fullLabel || day.label }}</span>
+              <span class="mobile-summary-value">{{ formatHM(day.hours) }}</span>
+            </div>
+          </div>
+        </div>
+
         <!-- Worker: Quick link to full dashboard -->
         <div v-if="authStore.isWorker" class="card mt-lg">
           <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -169,10 +164,10 @@
         </div>
       </div>
 
-      <!-- Right Column: Time Tracker + Pending -->
-      <div>
+      <!-- Dreta: compte de temps (només per a qui fitxa) -->
+      <div v-if="!authStore.isAdmin">
         <!-- Time Tracker Widget -->
-        <div class="time-tracker" id="time-tracker">
+        <div v-if="!authStore.isAdmin" class="time-tracker" id="time-tracker">
           <div class="tracker-label">{{ t('time_tracker') }}</div>
           <div class="tracker-time">{{ workLogStore.formattedElapsed }}</div>
           <div v-if="workLogStore.isWorking && workLogStore.horaEntrada" class="tracker-entrada">Entrada a les <strong>{{ workLogStore.horaEntrada }}</strong></div>
@@ -184,57 +179,27 @@
           </div>
         </div>
 
-        <!-- Pending Approvals (Admin) -->
-        <div v-if="authStore.isAdmin && pendingLogs.length > 0" class="card mt-lg" id="pending-approvals">
-          <div class="card-header">
-            <h3 class="card-title">{{ t('pending_approvals') }}</h3>
-            <span class="badge badge-pending">{{ pendingLogs.length }}</span>
-          </div>
-          <div v-for="log in pendingLogs.slice(0, 5)" :key="log.id"
-            style="display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--color-border-light);">
-            <div>
-              <div style="font-weight: 500; font-size: 0.87rem;">{{ getUserName(log.user_id) }}</div>
-              <div style="font-size: 0.78rem; color: var(--color-text-secondary);">{{ formatDate(log.date) }} · {{ formatHM(log.effective_hours ?? log.total_hours_worked) }}</div>
-            </div>
-            <div style="display: flex; gap: 4px;">
-              <button class="btn btn-success btn-sm" @click="approveLog(log.id)">✓</button>
-              <button class="btn btn-danger btn-sm" @click="rejectLogModal(log.id)">✗</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quick Stats -->
-        <div class="card mt-lg">
-          <div class="card-header">
-            <h3 class="card-title">{{ t('extra_hours') }}</h3>
-          </div>
-          <div style="text-align: center; padding: 16px 0;">
-            <div style="font-size: 2rem; font-weight: 700; color: var(--color-warning);">
-              {{ totalExtraHours }}
-            </div>
-            <div style="font-size: 0.8rem; color: var(--color-text-secondary); margin-top: 4px;">
-              {{ t('monthly_summary') }}
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
-    <!-- ═══ Admin: Anàlisi per treballador ═══ -->
-    <div v-if="authStore.isAdmin && activeTab !== 'menu'" class="card mt-lg" id="worker-analysis-card">
-      <div class="card-header" style="flex-wrap:wrap;gap:10px;">
+    <!-- ═══ Admin: anàlisi al detall (plegat per defecte; recorda què has obert) ═══ -->
+    <div v-if="authStore.isAdmin && activeTab !== 'menu'" class="dash-detalls">
+      <h2 class="dash-seccio">Més anàlisi</h2>
+    <div class="card mt-lg dash-detall" id="worker-analysis-card">
+      <div class="card-header dash-toggle" role="button" tabindex="0" :aria-expanded="!!obert.analisi" @click="alterna('analisi')" @keydown.enter.prevent="alterna('analisi')" @keydown.space.prevent="alterna('analisi')">
         <div>
           <h3 class="card-title">📈 Anàlisi per treballador</h3>
-          <div class="text-small text-muted">Autoritzat = hores de conveni pels dies treballats (calendari laboral, exclou festius) + complementàries amb codi · desviació diària</div>
+          <div class="text-small text-muted">Hores treballades contra les autoritzades d'una persona i un mes</div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="dash-fletxa" :class="{ obert: obert.analisi }" aria-hidden="true">›</span>
+      </div>
+      <div v-if="obert.analisi" class="dash-cos">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
           <SelectorPersona v-model="selectedWorkerId" :persones="analysisWorkers" style="width:240px;" />
           <select class="form-select" v-model="analysisMonth">
             <option v-for="m in analysisMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
           </select>
         </div>
-      </div>
-
       <div v-if="!selectedWorkerId" class="empty-state">Seleccioneu un treballador</div>
       <template v-else>
         <!-- KPIs -->
@@ -276,14 +241,56 @@
           </div>
         </div>
       </template>
-    </div>
-
-    <!-- ═══ Admin: Radi de verificació — informe del pilot (EIPD §6.1.bis) ═══ -->
-    <div v-if="authStore.isAdmin && activeTab !== 'menu' && pilotRadi" class="card mt-lg" id="pilot-radi-card">
-      <div class="card-header" style="margin-bottom:0;">
-        <h3 class="card-title">📐 Radi de verificació — informe del pilot</h3>
-        <div class="text-small text-muted">Evidència empírica per fixar el radi mínim (EIPD §6.1.bis) · {{ pilotRadi.from }} → {{ pilotRadi.to }}</div>
       </div>
+    </div>
+    <div class="card mt-lg dash-detall" id="admin-analytics-chart">
+      <div class="card-header dash-toggle" role="button" tabindex="0" :aria-expanded="!!obert.analitica" @click="alterna('analitica')" @keydown.enter.prevent="alterna('analitica')" @keydown.space.prevent="alterna('analitica')">
+        <div>
+          <h3 class="card-title">📊 Analítica mensual</h3>
+          <div class="text-small text-muted">Evolució d'hores extres i absències (6 mesos)</div>
+        </div>
+        <span class="dash-fletxa" :class="{ obert: obert.analitica }" aria-hidden="true">›</span>
+      </div>
+      <div v-if="obert.analitica" class="dash-cos">
+        <div style="height: 250px; position: relative; width: 100%; min-width: 0;">
+          <Bar v-if="analyticsChartData" :data="analyticsChartData" :options="chartOptions" />
+          <div v-else class="empty-state">Carregant dades...</div>
+        </div>
+      </div>
+    </div>
+    <div class="card mt-lg dash-detall" id="ubicacio-resum-card">
+      <div class="card-header dash-toggle" role="button" tabindex="0" :aria-expanded="!!obert.ubicacio" @click="alterna('ubicacio')" @keydown.enter.prevent="alterna('ubicacio')" @keydown.space.prevent="alterna('ubicacio')">
+        <div>
+          <h3 class="card-title">📍 Ubicació als fitxatges (domiciliària)</h3>
+          <div class="text-small text-muted">Últims 3 mesos: quants fitxatges porten alguna ubicació</div>
+        </div>
+        <span class="dash-fletxa" :class="{ obert: obert.ubicacio }" aria-hidden="true">›</span>
+      </div>
+      <div v-if="obert.ubicacio" class="dash-cos">
+      <div v-if="ubicacioResum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin-top:8px;">
+        <div style="text-align:center;padding:12px 0;">
+          <div style="font-size:1.8rem;font-weight:700;color:var(--color-success);">{{ ubicacioResum.entrada_pct }}%</div>
+          <div class="text-small text-muted">Entrades amb ubicació</div>
+          <div class="text-small text-muted">({{ ubicacioResum.entrada_amb_ubicacio }} de {{ ubicacioResum.total }})</div>
+        </div>
+        <div style="text-align:center;padding:12px 0;">
+          <div style="font-size:1.8rem;font-weight:700;color:var(--color-warning);">{{ ubicacioResum.sortida_pct }}%</div>
+          <div class="text-small text-muted">Sortides amb ubicació</div>
+          <div class="text-small text-muted">({{ ubicacioResum.sortida_amb_ubicacio }} de {{ ubicacioResum.total }})</div>
+        </div>
+      </div>
+      <div v-else class="empty-state">Carregant dades...</div>
+      </div>
+    </div>
+    <div v-if="pilotRadi" class="card mt-lg dash-detall" id="pilot-radi-card">
+      <div class="card-header dash-toggle" role="button" tabindex="0" :aria-expanded="!!obert.radi" @click="alterna('radi')" @keydown.enter.prevent="alterna('radi')" @keydown.space.prevent="alterna('radi')">
+        <div>
+          <h3 class="card-title">📐 Radi de verificació — informe del pilot</h3>
+          <div class="text-small text-muted">Evidència per fixar el radi mínim (EIPD §6.1.bis)</div>
+        </div>
+        <span class="dash-fletxa" :class="{ obert: obert.radi }" aria-hidden="true">›</span>
+      </div>
+      <div v-if="obert.radi" class="dash-cos">
       <div v-if="pilotRadi.n_hitos === 0 && pilotRadi.n_visites === 0" class="text-small text-muted" style="padding:14px 0;">
         El pilot encara no ha generat dades. Quan hi hagi hitos reals, aquí apareixerà el radi aconsellat.
       </div>
@@ -306,38 +313,8 @@
         </div>
         <div class="text-small text-muted">Després del període de prova, el DPD fixa el radi definitiu amb aquesta evidència (mínim necessari, sense falsos negatius sistemàtics).</div>
       </template>
+      </div>
     </div>
-
-    <!-- ═══ Admin: Worker Map by CP ═══ -->
-    <div v-if="authStore.isAdmin && activeTab !== 'menu'" class="card mt-lg" id="worker-map-card">
-      <div class="card-header" style="margin-bottom:0;">
-        <h3 class="card-title">🗺️ Mapa de treballadors per zona</h3>
-        <div class="text-small text-muted">Zones assignades actuals · hores teòriques anuals per CP</div>
-      </div>
-      <!-- Mapa a l'esquerra i, a la dreta, una fila per zona que es desplega amb les persones:
-           abans eren píndoles amb tots els noms seguits i, amb moltes zones, no es llegia res. -->
-      <div class="zm-layout">
-        <div id="workers-leaflet-map" class="zm-mapa"></div>
-        <div class="zm-panell">
-          <input v-model="cercaZona" type="search" class="form-input zm-cerca" placeholder="🔍 Cerca una persona o un CP…" />
-          <div class="zm-resum">{{ zonesVisibles.length }} zones · {{ personesAmbZona }} persones</div>
-          <div v-if="!zonesVisibles.length" class="zm-buit">Cap zona coincideix amb «{{ cercaZona }}»</div>
-          <div class="zm-llista">
-            <div v-for="zone in zonesVisibles" :key="zone.cp" class="zm-zona" :class="{ oberta: zonaOberta(zone.cp) }">
-              <button type="button" class="zm-fila" @click="clicaZona(zone.cp)">
-                <span class="zm-punt" :style="{ background: zone.color }"></span>
-                <span class="zm-nom"><strong>{{ zone.cp }}</strong><span v-if="zone.zone && zone.zone !== zone.cp" class="zm-sub">{{ zone.zone }}</span></span>
-                <span class="zm-n" :title="zone.workers.length + ' persones'">👥 {{ zone.workers.length }}</span>
-                <span class="zm-fletxa">{{ zonaOberta(zone.cp) ? '▾' : '▸' }}</span>
-              </button>
-              <div v-if="zonaOberta(zone.cp)" class="zm-persones">
-                <span v-for="w in zone.workers" :key="w.id" class="zm-persona" :class="{ coincideix: coincidePersona(w) }">{{ nomBonic(w.name) }}</span>
-                <div class="zm-hores">🕐 {{ zone.annualHours.toLocaleString('ca-ES') }} h/any teòriques</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- ═══ Menú de gestió (mòbil): les mateixes seccions i permisos que el menú lateral ═══ -->
@@ -399,6 +376,7 @@ import { Chart as ChartJS, Title, Tooltip, Legend, BarElement, CategoryScale, Li
 import { diaLocal } from '../utils/diaLocal'
 // RRHH entra al tauler senzill (només el que ha de fer, amb ajuda a cada targeta) en lloc d'aquest resum.
 import TaulerRrhh from '../components/TaulerRrhh.vue'
+import MapaZones from '../components/MapaZones.vue'
 
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
@@ -417,6 +395,27 @@ const rejectLogId = ref(null)
 
 const totalEmployees = ref(0)
 const users = ref([])
+
+// Blocs d'anàlisi al detall: plegats per defecte; es recorda què ha obert cada persona.
+const CLAU_DETALLS = 'crt:inici-obert'
+const obert = ref((() => { try { return JSON.parse(localStorage.getItem(CLAU_DETALLS)) || {} } catch { return {} } })())
+function alterna(clau) {
+  obert.value = { ...obert.value, [clau]: !obert.value[clau] }
+  try { localStorage.setItem(CLAU_DETALLS, JSON.stringify(obert.value)) } catch { /* sense emmagatzematge */ }
+}
+
+// «Nom Cognom» amb majúscula inicial (els noms vénen en majúscules de la importació).
+function nomBonic(nom) {
+  return String(nom || '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, l) => sep + l.toUpperCase())
+}
+
+const ubicacioResum = ref(null)
+async function fetchUbicacioResum() {
+  try {
+    const { api } = await import('../services/apiClient')
+    ubicacioResum.value = await api.get('/v1/work-logs/sense-ubicacio-resum')
+  } catch (e) { /* no admin/hr o API antiga */ }
+}
 
 const pilotRadi = ref(null)
 async function fetchPilotRadi() {
@@ -483,9 +482,13 @@ async function fetchPendingCount() {
 
 const pendingLogs = computed(() => workLogStore.logs.filter(l => l.status === 'pending').sort((a, b) => new Date(b.date) - new Date(a.date)))
 // Còpia abans d'ordenar (sort() sobre el store reordenava la llista de totes les pantalles) i per data i hora.
-const recentLogs = computed(() => [...workLogStore.logs]
-  .sort((a, b) => String(b.date).slice(0, 10).localeCompare(String(a.date).slice(0, 10)) || String(b.start_time).localeCompare(String(a.start_time)))
-  .slice(0, 8))
+// Fitxatges d'AVUI de tothom (abans només es veien els 8 últims del mes i sempre faltava gent):
+// primer els que encara treballen i, després, els acabats, de més nou a més antic.
+const avuISO = computed(() => diaLocal(new Date()))
+const recentLogs = computed(() => workLogStore.logs
+  .filter(l => diaLocal(l.date) === avuISO.value)
+  .sort((a, b) => (!a.end_time === !b.end_time ? 0 : !a.end_time ? -1 : 1) || String(b.start_time).localeCompare(String(a.start_time))))
+const avuEnCurs = computed(() => recentLogs.value.filter(l => !l.end_time).length)
 
 const totalExtraHours = computed(() => {
   const month = new Date().toISOString().slice(0, 7)
@@ -767,270 +770,14 @@ async function fetchWorkerAnalysisData() {
   }
 }
 
-// ── CP Zone Summary for map pills and markers ──────────────────────────
-const ZONE_COLORS = ['#3b82f6','#f97316','#10b981','#8b5cf6','#ef4444','#f59e0b','#06b6d4','#ec4899','#84cc16','#6366f1']
-const cpZoneSummary = ref([])
-
-async function fetchCpZoneSummary() {
-  const bulk = await db.getUsersBulk().catch(() => ({ users: [], work_schedules: [], zone_assignments: [] }))
-  const scheduleMap = Object.fromEntries(bulk.work_schedules.map(s => [s.id, s]))
-  const workers = bulk.users.filter(u => u.role === 'worker' && u.active)
-  const zoneMap = {}
-  
-  workers.forEach(w => {
-    const activeZone = bulk.zone_assignments.find(z => z.users.some(u => u.id === w.id))
-    const sched = scheduleMap[w.work_schedule_id] || null
-    
-    const codes = activeZone?.postal_codes || (w.postal_code_assigned && w.work_type !== 'DOMICILIARIA_VALLES' ? [w.postal_code_assigned] : [])
-    const munis = activeZone?.municipalities || []
-    
-    // Combine to plot
-    const zonesToPlot = [...codes]
-    if (w.work_type === 'DOMICILIARIA_VALLES') {
-      zonesToPlot.push(...munis)
-    }
-
-    const weeklyHours = sched ? parseFloat(sched.total_hours_weekly) : 40
-    const annualHours = Math.round(weeklyHours * 46.5)
-    
-    zonesToPlot.forEach(cp => {
-      if (!zoneMap[cp]) {
-        const isMuni = !!VALLES_MUNICIPALITIES[cp]
-        const zoneName = isMuni ? VALLES_MUNICIPALITIES[cp].name : (BARCELONA_POSTAL_CODES[cp]?.zone || cp)
-        zoneMap[cp] = { 
-          cp, 
-          workers: [], 
-          annualHours: 0, 
-          zone: zoneName, 
-          color: ZONE_COLORS[Object.keys(zoneMap).length % ZONE_COLORS.length] 
-        }
-      }
-      if (!zoneMap[cp].workers.find(existing => existing.id === w.id)) {
-        zoneMap[cp].workers.push(w)
-      }
-      zoneMap[cp].annualHours += annualHours
-    })
-  })
-  cpZoneSummary.value = Object.values(zoneMap)
-}
-
-// ── Panell de zones del mapa ────────────────────────────────────────────────
-const cercaZona = ref('')
-const zonaSeleccionada = ref(null)
-const normTxt = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-function coincidePersona(w) {
-  const q = normTxt(cercaZona.value.trim())
-  return q.length >= 2 && normTxt(w.name).includes(q)
-}
-const zonesVisibles = computed(() => {
-  const q = normTxt(cercaZona.value.trim())
-  const totes = [...cpZoneSummary.value].sort((a, b) => b.workers.length - a.workers.length || a.cp.localeCompare(b.cp))
-  if (!q) return totes
-  return totes.filter(z => normTxt(z.cp).includes(q) || normTxt(z.zone).includes(q) || z.workers.some(w => normTxt(w.name).includes(q)))
-})
-const personesAmbZona = computed(() => new Set(zonesVisibles.value.flatMap(z => z.workers.map(w => w.id))).size)
-// Amb una cerca, les zones trobades surten obertes (és el que es vol veure: on va cadascú).
-function zonaOberta(cp) { return zonaSeleccionada.value === cp || (cercaZona.value.trim().length >= 2 && zonesVisibles.value.length <= 6) }
-function clicaZona(cp) {
-  zonaSeleccionada.value = zonaSeleccionada.value === cp ? null : cp
-  enfocaZona(zonaSeleccionada.value)
-}
-function nomBonic(nom) {
-  return String(nom || '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, l) => sep + l.toUpperCase())
-}
-// cp → { capa, color } per poder ressaltar i centrar la zona des del panell
-const capesZona = {}
-function enfocaZona(cp) {
-  const map = window._adminLeafletMapInstance
-  Object.entries(capesZona).forEach(([k, c]) => c.capa?.setStyle?.({ weight: k === cp ? 4 : 2.5, fillOpacity: k === cp ? 0.35 : (cp ? 0.06 : 0.15) }))
-  const c = cp && capesZona[cp]
-  if (map && c?.capa?.getBounds) {
-    map.fitBounds(c.capa.getBounds(), { padding: [30, 30], maxZoom: 15 })
-  }
-}
-watch(cercaZona, () => {
-  // Una sola zona trobada: es ressalta al mapa sense haver de clicar.
-  const v = zonesVisibles.value
-  enfocaZona(cercaZona.value.trim() && v.length === 1 ? v[0].cp : null)
-})
-
-// ── Leaflet Map initialization ─────────────────────────────────────────────
-// Centroidal coordinates used only for placing the label marker
-const CP_COORDS = {
-  '08001': [41.3800, 2.1710], '08002': [41.3850, 2.1766], '08003': [41.3861, 2.1860],
-  '08004': [41.3740, 2.1600], '08005': [41.3960, 2.2020], '08006': [41.4020, 2.1540],
-  '08007': [41.3920, 2.1540], '08008': [41.3880, 2.1580], '08009': [41.3945, 2.1620],
-  '08010': [41.3965, 2.1710], '08011': [41.3810, 2.1490], '08012': [41.4030, 2.1610],
-  '08013': [41.3990, 2.1800], '08014': [41.3680, 2.1390], '08015': [41.3740, 2.1540],
-  '08016': [41.4275, 2.1900], '08017': [41.4150, 2.1390], '08018': [41.3960, 2.1980],
-  '08019': [41.4070, 2.2100], '08020': [41.4150, 2.2120], '08021': [41.3940, 2.1340],
-  '08022': [41.4220, 2.1490], '08023': [41.4320, 2.1700], '08024': [41.4110, 2.1720],
-  '08025': [41.4050, 2.1740], '08026': [41.4110, 2.1840], '08027': [41.4200, 2.1990],
-  '08028': [41.3480, 2.1200], '08029': [41.3870, 2.1490], '08030': [41.4220, 2.2070],
-  '08031': [41.4360, 2.1850], '08032': [41.4330, 2.1980], '08033': [41.4300, 2.2100],
-  '08034': [41.3870, 2.1180], '08035': [41.4130, 2.1290], '08036': [41.3890, 2.1390],
-  '08037': [41.3980, 2.1680], '08038': [41.3580, 2.1730], '08039': [41.3820, 2.1880],
-  '08040': [41.3520, 2.1570], '08041': [41.4440, 2.2020], '08042': [41.4620, 2.2360]
-}
-
-function loadLeaflet() {
-  return new Promise((resolve) => {
-    if (window.L) return resolve()
-    const link = document.createElement('link')
-    link.rel = 'stylesheet'; link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
-    document.head.appendChild(link)
-    const script = document.createElement('script')
-    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-    script.onload = resolve; document.head.appendChild(script)
-  })
-}
-
-// Shared: build a Leaflet map with CP zone polygons + markers
-// zones = array of { cp, color, workers (may be empty for worker map), annualHours, zone }
-async function buildLeafletZoneMap(containerId, zones, mapOptions = {}) {
-  await loadLeaflet()
-  await nextTick()
-  const container = document.getElementById(containerId)
-  if (!container) return null
-  // Destroy existing map instance if any
-  if (container._leaflet_id) {
-    try {
-      // Find and remove the existing Leaflet instance attached to this container
-      const existingMap = window._adminLeafletMapInstance
-      if (existingMap) { existingMap.remove(); window._adminLeafletMapInstance = null }
-    } catch {}
-    container._leaflet_id = null
-    container.innerHTML = ''
-  }
-  const L = window.L
-  const map = L.map(container, { zoomControl: true, ...mapOptions }).setView([41.3880, 2.1690], 13)
-  window._adminLeafletMapInstance = map
-  L.tileLayer(TILE_URL, {
-    attribution: TILE_ATTRIBUTION,
-    maxZoom: TILE_MAX_ZOOM
-  }).addTo(map)
-
-  const bounds = []
-
-  for (const zone of zones) {
-    const workerNames = zone.workers?.map(w => `<strong>${w.name}</strong>`).join('<br>') || ''
-    const workerCount = zone.workers?.length || 0
-    const popupContent = `
-      <div style="min-width:160px;">
-        <div style="font-size:1rem;font-weight:700;color:${zone.color};margin-bottom:6px;">📍 ${zone.cp}</div>
-        <div style="font-size:0.82rem;color:#555;margin-bottom:4px;">${zone.zone}</div>
-        ${workerNames ? `<div style="font-size:0.85rem;margin-bottom:6px;">${workerNames}</div>` : ''}
-        <div style="font-size:0.78rem;color:#888;border-top:1px solid #eee;padding-top:4px;margin-top:4px;">
-          ${workerCount ? `👥 ${workerCount} treballador${workerCount > 1 ? 's' : ''}<br>` : ''}
-          ${zone.annualHours ? `🕐 ${zone.annualHours}h/any (teòriques)` : '🗺️ Zona assignada'}
-        </div>
-      </div>`
-
-    // Fetch FULL boundary polygon via geoPolygonService (Overpass + localStorage cache)
-    const geometry = await getPolygon(zone.cp)
-    if (geometry) {
-      const layer = L.geoJSON(geometry, {
-        style: {
-          color: zone.color, weight: 2.5, opacity: 0.95,
-          fillColor: zone.color, fillOpacity: 0.15
-        }
-      }).addTo(map).bindPopup(popupContent, { maxWidth: 260 })
-      layer.on('click', () => { zonaSeleccionada.value = zone.cp })
-      if (containerId === 'workers-leaflet-map') capesZona[zone.cp] = { capa: layer }
-      bounds.push(layer.getBounds())
-    } else {
-      // Fallback: draw a visible circle if polygon data unavailable
-      console.warn(`[AdminMap] No polygon for ${zone.cp}, using circle fallback`)
-      const muniCoords = VALLES_MUNICIPALITIES[zone.cp] ? [VALLES_MUNICIPALITIES[zone.cp].lat, VALLES_MUNICIPALITIES[zone.cp].lng] : null
-      const coords = CP_COORDS[zone.cp] || muniCoords
-      if (coords) {
-        const radius = VALLES_MUNICIPALITIES[zone.cp]?.radius || 800
-        const circle = L.circle(coords, {
-          radius: radius, color: zone.color, weight: 2, opacity: 0.8,
-          fillColor: zone.color, fillOpacity: 0.12, dashArray: '6,4'
-        }).addTo(map).bindPopup(popupContent, { maxWidth: 260 })
-        circle.on('click', () => { zonaSeleccionada.value = zone.cp })
-        if (containerId === 'workers-leaflet-map') capesZona[zone.cp] = { capa: circle }
-        bounds.push(circle.getBounds())
-      }
-    }
-
-    // Label marker at centroid (visual only, NOT the zone boundary)
-    const muniCoords = VALLES_MUNICIPALITIES[zone.cp] ? [VALLES_MUNICIPALITIES[zone.cp].lat, VALLES_MUNICIPALITIES[zone.cp].lng] : null
-    const coords = CP_COORDS[zone.cp] || muniCoords || [41.3880, 2.1690]
-    const initials = !zone.workers?.length
-      ? zone.cp.slice(-2)
-      : zone.workers.length > 1
-        ? `+${zone.workers.length}`
-        : zone.workers[0]?.name.split(' ').map(n => n[0]).join('').substring(0, 2)
-
-    L.marker(coords, {
-      icon: L.divIcon({
-        html: `<div style="background:${zone.color};color:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.7rem;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.35);">${initials}</div>`,
-        iconSize: [30, 30], iconAnchor: [15, 15], className: ''
-      })
-    }).addTo(map).bindPopup(popupContent, { maxWidth: 260 })
-  }
-
-  // Fit map to all zone bounds
-  if (bounds.length > 0) {
-    const combined = bounds.reduce((acc, b) => acc.extend(b), bounds[0])
-    map.fitBounds(combined, { padding: [20, 20] })
-  }
-
-  // ── Worker real-location markers ──────────────────────────────────────────
-  const allWorkers = users.value.filter(u => u.role === 'worker' && u.active)
-  for (const worker of allWorkers) {
-    const logs = workLogStore.logs
-      .filter(l => l.user_id === worker.id && (l.start_lat || l.end_lat))
-      .sort((a, b) => new Date(b.date) - new Date(a.date))
-    if (!logs.length) continue
-    const latest = logs[0]
-    const lat = latest.end_lat || latest.start_lat
-    const lng = latest.end_lng || latest.start_lng
-    if (!lat || !lng) continue
-
-    const initials = worker.name.split(' ').map(n => n[0]).join('').substring(0, 2)
-    const isWorking = workLogStore.logs.some(l => l.user_id === worker.id && l.start_time && !l.end_time)
-    const dotColor = isWorking ? '#22c55e' : '#94a3b8'
-    const popupHtml = `<div style="min-width:150px;">
-      <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${worker.name}</div>
-      <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">${latest.date}</div>
-      <div style="display:flex;align-items:center;gap:6px;font-size:0.8rem;">
-        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dotColor};"></span>
-        ${isWorking ? "Treballant ara" : "Ultima posicio registrada"}
-      </div>
-      <div style="font-size:0.72rem;color:#888;margin-top:4px;">📍 ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}</div>
-    </div>`
-
-    L.marker([lat, lng], {
-      icon: L.divIcon({
-        html: `<div style="background:#1e293b;color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.65rem;border:3px solid ${dotColor};box-shadow:0 2px 10px rgba(0,0,0,0.4);">${initials}</div>`,
-        iconSize: [34, 34], iconAnchor: [17, 17], className: ''
-      }),
-      zIndexOffset: 1000
-    }).addTo(map).bindPopup(popupHtml, { maxWidth: 220 })
-  }
-
-  return map
-}
-
-async function initMap() {
-  if (!authStore.isAdmin) return
-  await buildLeafletZoneMap('workers-leaflet-map', cpZoneSummary.value)
-}
-
-
 onMounted(async () => {
   await fetchStats()
   await fetchPendingCount()
   if (authStore.isAdmin) {
     await fetchWorkerAnalysisData()
-    await fetchCpZoneSummary()
     await fetchAnalyticsData()
     fetchPilotRadi()
-    await nextTick()
-    setTimeout(initMap, 400)
+    fetchUbicacioResum()
   }
 })
 
@@ -1121,32 +868,6 @@ function statusBadge(s) { return { pending: 'badge-pending', approved: 'badge-su
 .act-nom { font-weight: 600; }
 .act-encurs { display: inline-flex; align-items: center; gap: 4px; font-size: .78rem; font-weight: 700; color: #0A7C5E; background: #E8F8F2; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
 .mobile-log-card { cursor: pointer; }
-/* ── Mapa de treballadors per zona: mapa + panell de zones desplegables ── */
-.zm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; margin-top: 14px; }
-.zm-mapa { height: 460px; border-radius: 12px; overflow: hidden; border: 1px solid var(--color-border-light); }
-.zm-panell { display: flex; flex-direction: column; height: 460px; min-width: 0; }
-.zm-cerca { margin-bottom: 6px; }
-.zm-resum { font-size: .74rem; color: var(--color-text-muted, #7a8aa0); margin: 0 2px 8px; }
-.zm-buit { font-size: .82rem; color: var(--color-text-muted, #7a8aa0); padding: 12px 4px; }
-.zm-llista { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
-.zm-zona { border: 1px solid var(--color-border-light, #e5eaf0); border-radius: 10px; background: var(--color-bg, #f8fafc); }
-.zm-zona.oberta { background: var(--color-surface, #fff); box-shadow: 0 2px 10px rgba(10, 42, 74, .07); }
-.zm-fila { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: none; border: none; cursor: pointer; text-align: left; color: var(--color-text); min-height: 40px; }
-.zm-punt { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
-.zm-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; font-size: .85rem; }
-.zm-sub { font-size: .72rem; color: var(--color-text-muted, #7a8aa0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.zm-n { font-size: .76rem; font-weight: 700; color: var(--color-text-secondary, #475569); white-space: nowrap; }
-.zm-fletxa { font-size: .8rem; color: var(--color-text-muted, #94a3b8); width: 10px; }
-.zm-persones { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 10px 10px 29px; }
-.zm-persona { font-size: .74rem; background: var(--color-bg, #f1f5f9); border: 1px solid var(--color-border-light, #e5eaf0); border-radius: 999px; padding: 2px 9px; }
-.zm-persona.coincideix { background: #FFF3C4; border-color: #D9A400; font-weight: 700; }
-.zm-hores { width: 100%; font-size: .72rem; color: var(--color-text-muted, #7a8aa0); margin-top: 3px; }
-@media (max-width: 900px) {
-  .zm-layout { grid-template-columns: 1fr; }
-  .zm-mapa { height: 340px; }
-  .zm-panell { height: auto; max-height: 420px; }
-}
-
 .worker-analysis-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1155,4 +876,21 @@ function statusBadge(s) { return { pending: 'badge-pending', approved: 'badge-su
 @media (max-width: 900px) {
   .worker-analysis-grid { grid-template-columns: 1fr; }
 }
+
+/* ── Inici: anàlisi al detall plegable ── */
+.dash-mapa { margin-bottom: 20px; }
+.dashboard-grid.dash-sol { grid-template-columns: minmax(0, 1fr); }
+.act-scroll { max-height: 440px; overflow-y: auto; }
+.act-scroll thead th { position: sticky; top: 0; background: var(--color-bg-card, #fff); z-index: 1; }
+.dash-seccio { font-size: 0.78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-secondary); margin: 32px 0 -4px; }
+.dash-toggle { cursor: pointer; user-select: none; align-items: center; margin-bottom: 0; }
+.dash-toggle:hover .card-title { color: var(--color-accent); }
+.dash-toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 8px; }
+.dash-fletxa { font-size: 1.4rem; line-height: 1; color: var(--color-text-secondary); transition: transform .2s; flex: none; }
+.dash-fletxa.obert { transform: rotate(90deg); }
+.dash-cos { margin-top: 14px; }
+.stat-clicable { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.stat-clicable:hover { transform: translateY(-2px); }
+.dash-veure-tot { display: block; text-align: center; padding: 12px 0 2px; font-size: 0.85rem; font-weight: 600; color: var(--color-accent); text-decoration: none; }
+.dash-veure-tot:hover { text-decoration: underline; }
 </style>

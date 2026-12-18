@@ -63,12 +63,13 @@
             <div v-if="locationStatus === 'invalid'" class="avis-ubicacio" role="alert">
               <div class="avis-ubicacio-titol">📍 {{ senseUbicacio ? 'Sense ubicació' : 'No ets a la teva zona' }}</div>
               <div class="avis-ubicacio-text">{{ senseUbicacio
-                ? "Encén el GPS (ubicació) de la tauleta o del mòbil i prem «Refrescar la pàgina»."
-                : "Si ja hi ets, espera uns segons i prem «Refrescar la pàgina». Si fitxes fora de zona, RRHH ho revisarà." }}</div>
+                ? "Encén el GPS (ubicació) de la tauleta o del mòbil i prem «Tornar a provar»."
+                : "Si ja hi ets, espera uns segons i prem «Tornar a provar». Si fitxes fora de zona, RRHH ho revisarà." }}</div>
               <div class="avis-ubicacio-botons">
-                <button type="button" class="btn avis-ubicacio-refresca" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
-                <button type="button" class="btn btn-outline btn-sm" @click="checkLocation">Tornar a comprovar</button>
+                <button type="button" class="btn avis-ubicacio-refresca" @click="checkLocation">🔄 Tornar a provar</button>
+                <button type="button" class="btn btn-outline btn-sm" @click="refrescaPagina">Recarregar la pàgina</button>
               </div>
+              <div class="avis-ubicacio-contacte">Si no se soluciona, contacta amb Informàtica.</div>
             </div>
             <div class="location-status mb-md" :class="locationClass" style="display:inline-flex;margin:8px auto;">
               <span class="location-dot" :class="locationClass"></span>
@@ -698,13 +699,25 @@
     <div v-if="showManualRegModal" class="modal-overlay" style="z-index:100002;">
       <div class="modal" style="max-width:380px;">
         <div class="modal-body" style="padding:20px;">
-          <h3 style="margin-bottom:8px;">📍 {{ manualRegCausa === 'senyal' ? 'No trobem la teva ubicació' : 'GPS no activat' }}</h3>
-          <p v-if="manualRegCausa === 'senyal'" class="text-small" style="margin-bottom:10px;">
-            Comprova que el <strong>GPS (ubicació)</strong> està encès i prem <strong>«Refrescar la pàgina»</strong>.
-            Si no pots, explica per què i el fitxatge de {{ manualRegMarca === 'sortida' ? 'sortida' : 'entrada' }} es guardarà igualment. <strong>RRHH ho revisarà.</strong>
+          <h3 style="margin-bottom:8px;">📍 {{ manualRegCausa === 'senyal' ? 'No trobem la teva ubicació' : 'Ubicació no permesa' }}</h3>
+          <p class="text-small" style="margin-bottom:10px;">
+            {{ manualRegCausa === 'senyal' ? 'El GPS no ha donat cap posició.' : 'El dispositiu no deixa fer servir la ubicació.' }}
+            Pots <strong>tornar-ho a provar</strong> o fitxar igualment: el fitxatge de {{ manualRegMarca === 'sortida' ? 'sortida' : 'entrada' }} es guardarà i <strong>RRHH ho revisarà</strong>.
           </p>
-          <p v-else class="text-small" style="margin-bottom:12px;">Cap problema: <strong>la teva feina no s'atura</strong>. El registre es farà en <strong>mode manual amb justificació</strong> (queda anotat, mai en contra teva).</p>
-          <button v-if="manualRegCausa === 'senyal'" class="btn btn-primary" style="width:100%;margin-bottom:12px;font-size:1rem;padding:12px;" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
+          <ol class="reg-passos">
+            <template v-if="manualRegCausa === 'senyal'">
+              <li>Obre el tauler ràpid del dispositiu i <strong>encén la ubicació (GPS)</strong>.</li>
+              <li>Espera uns segons i prem <strong>«Tornar a provar»</strong>.</li>
+            </template>
+            <template v-else>
+              <li>Ajustos del dispositiu → <strong>Aplicacions</strong> → el navegador → <strong>Permisos → Ubicació → Permet</strong>.</li>
+              <li>Torna aquí i prem <strong>«Tornar a provar»</strong>.</li>
+            </template>
+          </ol>
+          <button class="btn btn-primary" style="width:100%;margin-bottom:6px;font-size:1rem;padding:12px;" :disabled="reintentant" @click="tornaAProvar">{{ reintentant ? 'Buscant la ubicació…' : '🔄 Tornar a provar' }}</button>
+          <div v-if="reintentMsg" class="text-small" style="color:var(--color-danger);margin-bottom:6px;">{{ reintentMsg }}</div>
+          <div class="reg-contacte">Si no se soluciona, contacta amb Informàtica.</div>
+          <div class="reg-separador">o fitxa sense ubicació explicant-ne el motiu</div>
           <select v-model="manualRegMotiu" class="form-input" style="margin-bottom:8px;width:100%;">
             <option>Tauleta d'empresa robada o extraviada — ús del dispositiu personal</option>
             <option>Sense senyal o cobertura</option>
@@ -718,7 +731,7 @@
           </div>
           <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button class="btn btn-outline" @click="showManualRegModal = false">Cancel·lar</button>
-            <button class="btn" :class="manualRegCausa === 'senyal' ? 'btn-outline' : 'btn-primary'" @click="confirmManualReg" :disabled="!manualRegMotiu || manualRegText.trim().length < 15">{{ manualRegCausa === 'senyal' ? 'Fitxar sense ubicació' : 'Registrar manualment' }}</button>
+            <button class="btn btn-outline" @click="confirmManualReg" :disabled="!manualRegMotiu || manualRegText.trim().length < 15">Fitxar sense ubicació</button>
           </div>
         </div>
       </div>
@@ -1174,6 +1187,7 @@ function horariDia(offset) {
 const locationStatus = ref('checking'), locationText = ref('')
 const senseUbicacio = ref(false)
 const esAmbu = computed(() => ['AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))   // no hi ha posició (GPS apagat o sense senyal), no és «fora de zona»
+const potCanviar = computed(() => ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))
 const lastKnownPos = ref(null)
 const locationClass = computed(() => locationStatus.value)
 
@@ -1295,6 +1309,7 @@ const ICONES = {
   escut: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
   grafic: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
   apps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  canvi: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   engranatge: '<circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   sortir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
 }
@@ -1309,6 +1324,7 @@ const seccionsMenu = computed(() => [
     entrada('Els meus fitxatges', "Les hores que has fet cada dia i si estan aprovades", '/worker/history', 'rellotge', '#0A7C5E'),
     entrada('Vacances i permisos', 'Demana dies lliures o un permís i mira com van', '/worker/absences', 'full', '#1d5fbf'),
     entrada('Excedències', 'Demana una temporada sense treballar', '/worker/excedencies', 'persona', '#8b5cf6'),
+    ...(potCanviar.value ? [entrada('Canvi de zona o horari', 'Demana canviar la teva zona o el teu horari', '/worker/canvis', 'canvi', '#1d5fbf')] : []),
   ] },
   { titol: 'Els meus papers', entrades: [
     entrada('Les meves nòmines', 'Descarrega les teves nòmines', '/worker/payrolls', 'euro', '#0A7C5E'),
@@ -1536,9 +1552,28 @@ function obreRegistreManual(marca, causa) {
   manualRegCausa.value = causa
   manualRegMotiu.value = ''
   manualRegText.value = ''
+  reintentMsg.value = ''
   showManualRegModal.value = true
 }
 const refrescaPagina = () => window.location.reload()
+const reintentant = ref(false)
+const reintentMsg = ref('')
+// Torna a demanar la ubicació sense recarregar la pàgina: si ara hi és, es fitxa amb normalitat (sense motiu).
+async function tornaAProvar() {
+  reintentant.value = true
+  reintentMsg.value = ''
+  try {
+    const pos = await afinaPosicio(await getCurrentPosition())
+    showManualRegModal.value = false
+    if (manualRegMarca.value === 'sortida') await acabaJornada(pos, null, null)
+    else await doStartWorkday()
+  } catch (err) {
+    reintentMsg.value = err && err.code === 1
+      ? 'El permís de ubicació continua denegat. Segueix els passos o truca a Informàtica.'
+      : 'Encara no trobem la ubicació. Comprova que el GPS està encès i torna-ho a provar.'
+  }
+  reintentant.value = false
+}
 
 async function confirmManualReg() {
   // Justificació OBLIGATÒRIA amb mínim de caràcters (el servidor també ho força)
@@ -1838,9 +1873,19 @@ async function checkLocation() {
 // La posició es llegeix NOMÉS en el moment d'una marca o d'una comprovació puntual
 // demanada per la persona, es valida per zona i es descarta: no es desa ni s'acumula.
 
+// Si s'activa el GPS des dels ajustos del mòbil mentre l'app ja estava oberta, en tornar a la
+// pestanya es torna a fer la comprovació puntual (no és seguiment continu: és el mateix "Tornar
+// a comprovar" que ja feia la persona a mà, només que no cal que ho recordi).
+function onVisibilityChangeLocation() {
+  if (document.visibilityState === 'visible' && locationStatus.value !== 'checking') {
+    checkLocation()
+  }
+}
+
 onUnmounted(async () => {
   if (overtimeCheckInterval) clearInterval(overtimeCheckInterval)
   stopBreakCheckTimer()
+  document.removeEventListener('visibilitychange', onVisibilityChangeLocation)
 })
 
 // ── Saldo de minuts: els minuts fitxats just abans/després de l'horari (veure App\Services\SaldoMinuts) ──
@@ -1875,6 +1920,7 @@ onMounted(async () => {
   if (authStore.userId) import('../services/apiClient').then(({ api }) =>
     api.get(`/v1/practiques/${authStore.userId}`).then(r => { mevesPractiques.value = r }).catch(() => {}))
   await checkLocation()
+  document.addEventListener('visibilitychange', onVisibilityChangeLocation)
   // Init worker map if already on clock tab
   if (activeTab.value === 'clock') {
     await nextTick()
@@ -2276,6 +2322,13 @@ watch(() => activeTab.value, async (tab) => {
 .avis-ubicacio { background: #fef2f2; border: 2px solid #dc2626; border-radius: 14px; padding: 14px 16px; margin: 10px auto; max-width: 460px; text-align: center; color: #7f1d1d; }
 .avis-ubicacio-titol { font-weight: 800; font-size: 1.15rem; margin-bottom: 4px; }
 .avis-ubicacio-text { font-size: .92rem; line-height: 1.45; margin-bottom: 10px; }
+.avis-ubicacio-contacte { margin-top: 10px; font-size: .85rem; text-align: center; }
+.avis-ubicacio-contacte a, .reg-contacte a { font-weight: 700; color: inherit; text-decoration: underline; }
+.reg-passos { margin: 0 0 12px; padding: 10px 12px 10px 30px; font-size: .88rem; line-height: 1.5; background: var(--color-primary-bg, #E8F0F8); border-radius: 10px; }
+.reg-passos li + li { margin-top: 4px; }
+.reg-contacte { font-size: .85rem; text-align: center; margin-bottom: 4px; }
+.reg-separador { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-secondary, #718096); }
+.reg-separador::before, .reg-separador::after { content: ''; flex: 1; height: 1px; background: var(--color-border, #E2E8F0); }
 .avis-ubicacio-botons { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .avis-ubicacio-refresca { background: #dc2626; color: #fff; font-size: 1.05rem; font-weight: 700; padding: 12px 22px; border-radius: 12px; border: 0; width: 100%; max-width: 320px; }
 </style>

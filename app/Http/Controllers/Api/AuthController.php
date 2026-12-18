@@ -30,12 +30,16 @@ class AuthController extends Controller
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
             // ENS: traça d'autenticació fallida (sense revelar si l'email existeix).
+            // El motiu només queda a l'auditoria (admin): a qui entra se li diu sempre el mateix.
+            $compte = $user ?? User::where('email', $request->email)->first();
+            $motiu = $user ? 'contrasenya incorrecta'
+                : ($compte ? 'el compte està desactivat' : 'no hi ha cap compte amb aquest correu');
             try {
                 \App\Models\AuditLog::create([
-                    'user_id' => $user->id ?? null,
+                    'user_id' => $compte->id ?? null,
                     'action' => 'LOGIN_FAILED',
                     'entity_type' => 'auth',
-                    'description' => 'Intent de login fallit per a ' . $request->email,
+                    'description' => 'Intent de login fallit per a ' . $request->email . ' · Motiu: ' . $motiu,
                     'ip_address' => $request->ip(),
                     'user_agent' => substr((string) $request->userAgent(), 0, 500),
                 ]);

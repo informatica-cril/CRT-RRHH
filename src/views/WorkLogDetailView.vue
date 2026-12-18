@@ -7,10 +7,49 @@
 
     <div v-if="loading" class="loading">Carregant...</div>
     <div v-else-if="!workLog" class="error">No s'ha trobat aquest fitxatge</div>
-    <div v-else class="content">
+    <div v-else class="content detall-grid">
+      <!-- Capçalera tipus expedient: persona, jornada en línia de temps i xifres clau -->
+      <header class="hero">
+        <div class="hero-cap">
+          <div>
+            <p class="hero-sup">Fitxatge · {{ formatDate(workLog.date) }}</p>
+            <h2 class="hero-nom">{{ workLog.user?.name }}</h2>
+          </div>
+          <span class="hero-estat" :class="'status-' + workLog.status">{{ etiqueta('fitxatge', workLog.status) }}</span>
+        </div>
+
+        <ol class="hero-linia">
+          <li class="hl-punt hl-in"><span class="hl-hora">{{ workLog.start_time ? horaDe(workLog.start_time).slice(0, 5) : '—' }}</span><span class="hl-et">Entrada</span></li>
+          <li v-if="workLog.break_required" class="hl-punt" :class="pausaNoFeta ? 'hl-mal' : 'hl-pausa'">
+            <span class="hl-hora">{{ workLog.break_start_time ? horaDe(workLog.break_start_time).slice(0, 5) : '—' }}<template v-if="workLog.break_end_time"> – {{ horaDe(workLog.break_end_time).slice(0, 5) }}</template></span>
+            <span class="hl-et">{{ pausaNoFeta ? 'Pausa no feta' : 'Pausa' }}</span>
+          </li>
+          <li class="hl-punt hl-out"><span class="hl-hora">{{ workLog.end_time ? horaDe(workLog.end_time).slice(0, 5) : 'en curs' }}</span><span class="hl-et">Sortida</span></li>
+        </ol>
+
+        <div class="hero-xifres">
+          <div class="hx"><span class="hx-n">{{ effectiveHoursLabel }}</span><span class="hx-et">Compta</span></div>
+          <div class="hx"><span class="hx-n">{{ formatHM(workLog.total_hours_worked) }}</span><span class="hx-et">Entrada → sortida</span></div>
+          <div class="hx" v-if="Number(workLog.complementary_minutes) > 0"><span class="hx-n">{{ formatHM(Number(workLog.complementary_minutes) / 60) }}</span><span class="hx-et">Per sobre de 8 h</span></div>
+          <div class="hx" v-if="workLog.saldo_minuts"><span class="hx-n">{{ fmtMin(workLog.saldo_minuts.saldo_despres) }}</span><span class="hx-et">Saldo de minuts</span></div>
+        </div>
+
+        <div class="hero-avisos">
+          <span v-if="pendingCount > 0" class="rb-xip rb-avis">⏳ {{ pendingCount }} {{ pendingCount === 1 ? 'part' : 'parts' }} per revisar</span>
+          <span v-if="minutsDenegats > 0" class="rb-xip rb-no">✖ {{ formatHM(minutsDenegats / 60) }} denegats</span>
+          <template v-if="senseUbic && senseUbic.sense_ubicacio">
+            <span class="rb-xip rb-avis">📍 Sense ubicació</span>
+            <span v-for="m in senseUbic.marques.filter(x => x.causa)" :key="m.marca" class="rb-xip" :class="m.causa === 'denegat' ? 'rb-no' : 'rb-avis'">
+              {{ m.marca === 'final' ? 'Sortida' : 'Entrada' }}: {{ m.causa === 'denegat' ? '🚫 permís denegat' : '📡 apagada/sense senyal' }}
+            </span>
+          </template>
+        </div>
+      </header>
+
+      <div class="col-principal">
       <!-- Info general del fichaje -->
-      <div class="card info-card">
-        <h3>Resum</h3>
+      <div class="card info-card acc-info">
+        <h3 class="card-titol">Resum</h3>
         <div class="info-grid">
           <div><strong>Persona:</strong> {{ workLog.user?.name }}</div>
           <div><strong>Dia:</strong> {{ formatDate(workLog.date) }}</div>
@@ -113,9 +152,9 @@
       </div>
 
       <!-- Pausa obligatoria -->
-      <div v-if="workLog.break_required" class="card break-card">
+      <div v-if="workLog.break_required" class="card break-card" :class="pausaNoFeta ? 'acc-no' : 'acc-ok'">
         <div class="break-cap">
-          <h3>☕ Pausa obligatòria</h3>
+          <h3 class="card-titol">☕ Pausa obligatòria</h3>
           <span class="break-estat" :class="'pausa-' + (pausaNoFeta ? 'skipped' : (workLog.break_status || 'pending'))">{{ pausaNoFeta ? '⛔ No feta' : iconaPausa + ' ' + etiqueta('pausa', workLog.break_status || 'pending') }}</span>
         </div>
         <div class="break-linia">
@@ -133,7 +172,7 @@
       </div>
 
       <!-- Tramos segmentados -->
-      <div class="card segments-card">
+      <div class="card segments-card" :class="pendingCount > 0 ? 'acc-avis' : 'acc-ok'">
         <h3>Parts del fitxatge ({{ segments.length }})</h3>
         <p class="text-small text-muted" style="margin:-4px 0 10px;">
           L'app divideix la jornada en parts segons si eren dins o fora de l'horari i de la zona de la persona.
@@ -227,9 +266,35 @@
         </div>
       </div>
 
+      </div>
+      <div class="col-lateral">
+      <!-- Seguiment del fitxatge (només Admin/RRHH): origen, causa sense ubicació i notes -->
+      <div v-if="potSeguirUbicacio && senseUbic" class="card lat-card">
+        <h3 class="card-titol">📍 Seguiment</h3>
+        <div v-if="senseUbic.sense_ubicacio" class="orig-causa">
+          <div v-for="m in senseUbic.marques" :key="m.marca" class="text-small">
+            <b>{{ m.marca === 'final' ? 'Sortida' : 'Entrada' }}</b>:
+            {{ m.causa === 'denegat' ? '🚫 Permís denegat' : m.causa === 'senyal' ? '📡 Ubicació apagada o sense senyal' : 'Causa sense dada (anterior al 16/12)' }}
+            <span v-if="m.automatica" class="text-muted"> · sense motiu escrit</span>
+          </div>
+        </div>
+        <ol v-if="liniaSeguiment.length" class="tl">
+          <li v-for="(e, i) in liniaSeguiment" :key="i" class="tl-item" :class="'tl-' + e.tipus">
+            <span class="tl-punt">{{ e.icona }}</span>
+            <div class="tl-cos">
+              <div class="tl-cap"><b>{{ e.titol }}</b><span class="tl-data">{{ e.quan }}</span></div>
+              <div v-if="e.detalls && e.detalls.length" class="orig-detalls"><span v-for="(d, j) in e.detalls" :key="j" :class="d.mal ? 'orig-mal' : ''">{{ d.text }}</span></div>
+              <p v-if="e.text" class="tl-text">{{ e.text }}</p>
+            </div>
+          </li>
+        </ol>
+        <div v-else class="text-small text-muted">Encara no hi ha dades d'origen ni notes (els fitxatges anteriors al 16/12 no en tenen).</div>
+        <SenseUbicacioNotes :work-log-id="workLog.id" :notes="senseUbic.notes" :mostra-llista="false" @update="n => senseUbic.notes = n" />
+      </div>
+
       <!-- Trazabilidad -->
       <div class="card modifications-card">
-        <h3>Historial de canvis ({{ modifications.length }})</h3>
+        <h3 class="card-titol">Historial de canvis ({{ modifications.length }})</h3>
         <div v-if="modifications.length === 0" class="empty">No hi ha modificacions registrades</div>
         <ol v-else class="hist">
           <li v-for="mod in modifications" :key="mod.id" class="hist-item" :class="'hist-' + tipusMod(mod.action)">
@@ -248,6 +313,7 @@
           </li>
         </ol>
       </div>
+      </div>
     </div>
   </div>
 </template>
@@ -255,6 +321,7 @@
 <script setup>
 import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import FrasesRapides from '../components/FrasesRapides.vue'
+import SenseUbicacioNotes from '../components/SenseUbicacioNotes.vue'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
@@ -270,6 +337,8 @@ const authStore = useAuthStore()
 const workLog = ref(null)
 const segments = ref([])
 const modifications = ref([])
+const senseUbic = ref(null)
+const potSeguirUbicacio = computed(() => ['admin', 'hr'].includes(authStore.user?.role))
 const loading = ref(true)
 const faultTypes = ref([])
 const rejectFault = ref({})
@@ -316,6 +385,30 @@ const effectiveHoursLabel = computed(() => formatHM(effectiveHours.value))
 
 // ── Pausa ── (break_start/end en hora de Madrid sense zona: l'hora es llegeix del text)
 const horaDe = (ts) => String(ts).slice(11, 19)
+const TIPUS_NOTA = { trucada: '📞 Trucada', missatge: '💬 Missatge', presencial: '🧍 Presencial', altre: 'Nota' }
+const CAUSA_NOTA = { apagada: 'ubicació apagada', error: 'error / sense senyal', denegat: 'permís denegat', altre: 'altra causa' }
+const PERMIS_TXT = { granted: 'concedit', denied: 'denegat', prompt: 'pendent' }
+// Marques (origen) i notes de RRHH en una sola línia de temps, per ordre.
+const liniaSeguiment = computed(() => {
+  const dia = String(workLog.value?.date || '').slice(0, 10)
+  const llista = []
+  for (const o of senseUbic.value?.origen || []) {
+    const d = []
+    if (o.centre) d.push({ text: '🏢 ' + o.centre })
+    if (o.dispositiu) d.push({ text: '📱 ' + o.dispositiu })
+    if (o.empresa !== null && o.empresa !== undefined) d.push({ text: o.empresa ? "D'empresa" : 'Dispositiu personal' })
+    d.push({ text: o.ubicacio === false ? 'Sense ubicació' : o.ubicacio ? 'Amb ubicació' : 'Ubicació sense dada', mal: o.ubicacio === false })
+    if (o.permis) d.push({ text: 'Permís ' + (PERMIS_TXT[o.permis] || o.permis), mal: o.permis === 'denied' })
+    if (o.per_gestio) d.push({ text: 'Fet per gestió' })
+    llista.push({ ordre: dia + ' ' + (o.hora || '00:00'), tipus: 'marca', icona: o.marca === 'final' ? '⏹' : '▶', titol: (o.marca === 'final' ? 'Sortida' : 'Entrada') + ' · ' + (o.hora || ''), quan: '', detalls: d })
+  }
+  for (const n of senseUbic.value?.notes || []) {
+    llista.push({ ordre: n.data, tipus: 'nota', icona: (TIPUS_NOTA[n.tipus] || '💬').split(' ')[0], titol: n.autor + ' · ' + (TIPUS_NOTA[n.tipus] || 'Nota'),
+      quan: n.data.slice(8, 10) + '/' + n.data.slice(5, 7) + ' ' + n.data.slice(11), text: n.nota,
+      detalls: n.causa ? [{ text: 'Causa: ' + CAUSA_NOTA[n.causa] }] : [] })
+  }
+  return llista.sort((a, b) => a.ordre.localeCompare(b.ordre))
+})
 const minutsPausa = computed(() => {
   const a = workLog.value?.break_start_time, b = workLog.value?.break_end_time
   if (!a || !b) return null
@@ -377,6 +470,9 @@ async function loadData() {
     workLog.value = detail
     segments.value = detail.segments || []
     modifications.value = detail.modifications || []
+    if (potSeguirUbicacio.value && workLog.value?.id) {
+      try { senseUbic.value = await api.get(`/v1/work-logs/sense-ubicacio-fitxatge/${workLog.value.id}`) } catch (e) { senseUbic.value = null }
+    }
     if (canManage.value) {
       try { faultTypes.value = (await db.disciplinaryFaultTypes()) || [] } catch (e) { /* catàleg opcional */ }
     }
@@ -557,7 +653,22 @@ async function sendAllegation(seg) {
 .hores-mes { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #FFF7E6; border: 1px solid #F5C77E; }
 .hm-ok { margin-left: 8px; color: #166534; font-weight: 600; }
 .hm-pend { margin-left: 8px; color: #b45309; font-weight: 600; }
-.work-log-detail { padding: 20px; max-width: 900px; margin: 0 auto; }
+.work-log-detail { padding: 20px; max-width: 1320px; margin: 0 auto; }
+.detall-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 20px; align-items: start; }
+.resum-barra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; margin-bottom: 16px; background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+.rb-persona { font-size: 1.05rem; margin-right: 8px; }
+.rb-xip { font-size: .8rem; font-weight: 600; padding: 3px 11px; border-radius: 999px; background: #eef2f6; color: #475569; }
+.rb-ok { background: #e7f6ea; color: #1e6b34; }
+.rb-avis { background: #fef3c7; color: #92400e; }
+.rb-no { background: #fdecea; color: #a12a22; }
+.col-lateral { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.lat-card h3 { margin-top: 0; }
+.lat-subtitol { margin: 14px 0 0; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: #7a8aa0; }
+.orig-fila { padding: 6px 0; border-bottom: 1px solid #eef2f6; font-size: .9rem; }
+.orig-detalls { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .8rem; color: #475569; }
+.orig-mal { color: #a12a22; font-weight: 700; }
+.orig-causa { margin-top: 8px; padding: 8px 10px; background: #fffbeb; border-left: 3px solid #f59e0b; border-radius: 6px; }
+@media (max-width: 1000px) { .detall-grid { grid-template-columns: minmax(0, 1fr); } .col-lateral { position: static; max-height: none; } }
 .header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
 .back-btn { padding: 8px 16px; border: none; background: #e0e0e0; border-radius: 6px; cursor: pointer; }
 .card { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
@@ -649,4 +760,63 @@ async function sendAllegation(seg) {
 .loading, .error { text-align: center; padding: 40px; color: #999; }
 .jt-caixa { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--color-bg); border-left: 3px solid var(--color-primary); font-size: .92rem; }
 .jt-denegat { border-left-color: var(--color-danger); }
+
+/* ── Aspecte: capçalera d'expedient, targetes amb filet d'estat i línia de temps ── */
+.work-log-detail { font-family: var(--font-primary); }
+.hero { grid-column: 1 / -1; position: relative; overflow: hidden; margin-bottom: 20px; padding: 24px 28px 20px; border-radius: var(--radius-lg, 16px); color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, #2B5278 0%, transparent 55%), linear-gradient(135deg, #0F2540 0%, #1A3A5C 100%); box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,.12)); }
+.hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .06;
+  background-image: repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 14px); }
+.hero > * { position: relative; z-index: 1; }
+.hero-cap { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.hero-sup { margin: 0 0 4px; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: #9CB8D6; }
+.hero-nom { margin: 0; color: #fff; font-family: var(--font-heading); font-size: 1.9rem; font-weight: 600; letter-spacing: -.01em; }
+.hero-estat { padding: 5px 14px; border-radius: 999px; font-size: .82rem; font-weight: 700; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); }
+.hero-estat.status-pending { background: #FDE68A; color: #7A4B00; border-color: transparent; }
+.hero-estat.status-approved { background: #BBF7D0; color: #14532D; border-color: transparent; }
+.hero-estat.status-rejected { background: #FECACA; color: #7F1D1D; border-color: transparent; }
+.hero-linia { list-style: none; display: flex; align-items: flex-start; margin: 22px 0 6px; padding: 0; }
+.hl-punt { position: relative; flex: 1; display: flex; flex-direction: column; gap: 2px; padding-top: 18px; }
+.hl-punt::before { content: ''; position: absolute; top: 5px; left: 0; width: 11px; height: 11px; border-radius: 50%; background: #7BA3C9; box-shadow: 0 0 0 4px rgba(123,163,201,.25); }
+.hl-punt::after { content: ''; position: absolute; top: 10px; left: 16px; right: 6px; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,.45), rgba(255,255,255,.12)); }
+.hl-punt:last-child { flex: 0 0 auto; }
+.hl-punt:last-child::after { display: none; }
+.hl-in::before { background: #4ADE80; box-shadow: 0 0 0 4px rgba(74,222,128,.25); }
+.hl-out::before { background: #FBBF24; box-shadow: 0 0 0 4px rgba(251,191,36,.25); }
+.hl-mal::before { background: #F87171; box-shadow: 0 0 0 4px rgba(248,113,113,.3); }
+.hl-hora { color: #fff; font-family: var(--font-heading); font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-et { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #9CB8D6; }
+.hero-xifres { display: flex; flex-wrap: wrap; gap: 10px 34px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.14); }
+.hx { display: flex; flex-direction: column; }
+.hx-n { color: #fff; font-family: var(--font-heading); font-size: 1.7rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hx-et { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #9CB8D6; }
+.hero-avisos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.hero-avisos:empty { display: none; }
+.hero .rb-xip { border: 1px solid transparent; }
+.card { border-radius: var(--radius-md, 10px); border: 1px solid var(--color-border-light, #EDF2F7); box-shadow: var(--shadow-card, 0 2px 8px rgba(26,58,92,.06)); border-left: 4px solid var(--color-border, #E2E8F0); }
+.card.acc-info { border-left-color: var(--color-primary, #1A3A5C); }
+.card.acc-ok { border-left-color: var(--color-success, #4CAF50); }
+.card.acc-avis { border-left-color: var(--color-warning, #F59E0B); }
+.card.acc-no { border-left-color: var(--color-danger, #EF4444); }
+.lat-card { border-left-color: #7BA3C9; }
+.card-titol { margin: 0 0 14px; font-family: var(--font-heading); font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--color-text-secondary, #718096); }
+.tl { list-style: none; margin: 4px 0 8px; padding: 0; position: relative; }
+.tl::before { content: ''; position: absolute; left: 13px; top: 10px; bottom: 10px; width: 2px; background: var(--color-border, #E2E8F0); }
+.tl-item { position: relative; display: flex; gap: 12px; padding: 7px 0; }
+.tl-punt { flex: 0 0 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; background: var(--color-bg, #F5F7FA); border: 2px solid var(--color-bg-card, #fff); box-shadow: 0 0 0 1px var(--color-border, #E2E8F0); z-index: 1; }
+.tl-marca .tl-punt { background: var(--color-primary-bg, #E8F0F8); }
+.tl-nota .tl-punt { background: #FEF3C7; }
+.tl-cos { flex: 1; min-width: 0; }
+.tl-cap { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .9rem; }
+.tl-data { font-size: .75rem; color: var(--color-text-light, #A0AEC0); white-space: nowrap; }
+.tl-text { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--color-bg, #F5F7FA); font-size: .86rem; line-height: 1.4; }
+.detall-grid > .card, .col-principal > .card, .col-lateral > .card { animation: apareix .45s cubic-bezier(.2,.7,.2,1) both; }
+.col-principal > .card:nth-child(1) { animation-delay: .05s; } .col-principal > .card:nth-child(2) { animation-delay: .12s; }
+.col-principal > .card:nth-child(3) { animation-delay: .19s; } .col-lateral > .card:nth-child(1) { animation-delay: .1s; } .col-lateral > .card:nth-child(2) { animation-delay: .17s; }
+.hero { animation: apareix .4s ease both; }
+@keyframes apareix { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.segment-item { transition: box-shadow var(--transition-fast, 150ms ease), transform var(--transition-fast, 150ms ease); }
+.segment-item:hover { box-shadow: var(--shadow-md, 0 4px 12px rgba(0,0,0,.08)); transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .hero, .card { animation: none !important; } .segment-item:hover { transform: none; } }
+@media (max-width: 640px) { .hero { padding: 18px; } .hero-nom { font-size: 1.5rem; } .hero-xifres { gap: 10px 22px; } }
 </style>

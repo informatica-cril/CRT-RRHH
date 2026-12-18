@@ -228,9 +228,12 @@ const refrescaPagina = () => window.location.reload()
 async function checkNativeGeo() {
   if (!authStore.isAuthenticated || !potFitxar.value) return
 
+  // 'granted' | 'denied' | 'prompt' | null (API no disponible o ha fallat la consulta)
+  let estatPermisos = null
   if (navigator.permissions) {
     try {
       const status = await navigator.permissions.query({ name: 'geolocation' })
+      estatPermisos = status.state
       nativeGeoDenied.value = status.state === 'denied'
       status.onchange = () => {
         nativeGeoDenied.value = status.state === 'denied'
@@ -239,13 +242,16 @@ async function checkNativeGeo() {
       console.warn("Permissions API error", e)
     }
   }
-  
-  if (!navigator.permissions || nativeGeoDenied.value === false) {
-    // Force prompt / check fallback
+
+  // Comprovació real amb GPS quan la Permissions API no dona una resposta definitiva (no
+  // existeix, ha fallat la consulta, o encara no s'ha decidit): sense això, en navegadors on
+  // la Permissions API no funciona bé, un "desactivada" es queda penjat per sempre, perquè
+  // abans només es tornava a provar si `nativeGeoDenied` ja era false.
+  if (estatPermisos !== 'denied' && estatPermisos !== 'granted') {
     navigator.geolocation.getCurrentPosition(
       () => { nativeGeoDenied.value = false },
-      (err) => { 
-        if (err.code === 1) nativeGeoDenied.value = true 
+      (err) => {
+        if (err.code === 1) nativeGeoDenied.value = true
       },
       { timeout: 10000, enableHighAccuracy: false }
     )
@@ -406,6 +412,14 @@ function onResize() {
   isMobile.value = window.innerWidth <= 1024
 }
 
+// Es torna a comprovar la ubicació en tornar a la pestanya/app: si s'ha activat el permís
+// des dels ajustos del mòbil mentre l'app estava oberta, no cal esperar a refrescar la pàgina.
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible' && authStore.isAuthenticated && potFitxar.value && !needsGeoConsent.value) {
+    checkNativeGeo()
+  }
+}
+
 onMounted(async () => {
   await authStore.checkAuth()
   const consent = localStorage.getItem('crt_privacy_consent')
@@ -413,15 +427,18 @@ onMounted(async () => {
     showPrivacyBanner.value = true
   }
   window.addEventListener('resize', onResize)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   // Check geo consent, onboarding and urgent docs on load (no amb el canvi de contrasenya pendent)
   if (canviObligatori.value) return
   checkGeoConsent()
+  if (!needsGeoConsent.value) checkNativeGeo()
   await checkOnboarding()
   await checkUrgentDocs()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', onResize)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 function acceptPrivacy() {

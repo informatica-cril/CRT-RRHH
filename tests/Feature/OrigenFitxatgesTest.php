@@ -107,6 +107,35 @@ class OrigenFitxatgesTest extends TestCase
         $this->assertCount(2, $this->getJson('/api/v1/origen-fitxatges?centre=' . urlencode('Fora dels centres'))->json('data'));
         $this->assertCount(2, $this->getJson('/api/v1/origen-fitxatges?moment=ENTRADA')->json('data'));
         $this->assertCount(1, $this->getJson('/api/v1/origen-fitxatges?q=Berta')->json('data'));
+    }
+
+    public function test_filtre_per_departament(): void
+    {
+        [$a, $b] = $this->dades();
+        $dep = \App\Models\Department::create(['code' => 'PROVA', 'name' => 'Departament de prova', 'service' => 'x', 'modality' => 'y', 'sort' => 99]);
+        $a->departments()->attach($dep->id);
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
+
+        foreach (['/api/v1/origen-fitxatges', '/api/v1/audit-logs'] as $ruta) {
+            $r = $this->getJson("$ruta?departament_id={$dep->id}")->assertOk();
+            $this->assertNotEmpty($r->json('data'));
+            $this->assertSame([$a->id], collect($r->json('data'))->pluck('user_id')->unique()->values()->all(), $ruta);
+        }
+        $resum = $this->getJson("/api/v1/origen-fitxatges/resum?departament_id={$dep->id}")->assertOk();
+        $this->assertSame(2, $resum->json('total'));
+        $this->assertContains('Departament de prova', array_column($resum->json('departaments'), 'name'));
+
+        foreach (['/api/v1/origen-fitxatges/export', '/api/v1/audit-logs/export'] as $ruta) {
+            $csv = $this->get("$ruta?departament_id={$dep->id}")->assertOk()->streamedContent();
+            $this->assertStringContainsString('Departament de prova', $csv, $ruta);
+            $this->assertStringNotContainsString('Berta Prova', $csv, $ruta);
+        }
+    }
+
+    public function test_resum_per_persona(): void
+    {
+        $this->dades();
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
 
         $r = $this->getJson('/api/v1/origen-fitxatges/resum')->assertOk()->json();
         $this->assertSame([3, 2, 1, 2], [$r['total'], $r['persones_n'], $r['sense_ubicacio'], $r['fora_centres']]);

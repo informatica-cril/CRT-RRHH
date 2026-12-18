@@ -97,6 +97,7 @@ export const useWorkLogStore = defineStore('workLog', {
 
         const permis = await permisUbicacio()
         if (permis) logData.perm_ubicacio = permis
+        logData.disp_tactil = pantallaTactil()
 
         const log = await db.addWorkLog(logData)
         this.currentLog = log
@@ -204,6 +205,7 @@ export const useWorkLogStore = defineStore('workLog', {
 
         const permisSortida = await permisUbicacio()
         if (permisSortida) updatedData.perm_ubicacio = permisSortida
+        updatedData.disp_tactil = pantallaTactil()
 
         await db.updateWorkLog(updatedData)
         auditLog(authStore.userId, 'END_WORKDAY', 'work_log', this.currentLog.id, `Fi jornada: total ${totalHours.toFixed(2)}h · status: ${hourStatus}`)

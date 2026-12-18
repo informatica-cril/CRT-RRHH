@@ -86,4 +86,46 @@ class SenseUbicacioTest extends TestCase
         Sanctum::actingAs($this->u('worker', 'W'));
         $this->getJson('/api/v1/work-logs/sense-ubicacio')->assertForbidden();
     }
+
+    // La llista diu per què no hi havia ubicació: permís denegat o ubicació apagada/sense senyal, amb l'estat del permís.
+    public function test_mostra_la_causa_i_l_estat_del_permis(): void
+    {
+        $a = $this->u('worker', 'Anna');
+        $dia = now('Europe/Madrid')->toDateString();
+        $denegat = $this->fitxatge($a, $dia, 'Sense GPS al mòbil personal');
+        $apagat = $this->fitxatge($a, $dia, 'Tenia la ubicació apagada');
+        $vell = $this->fitxatge($a, $dia, 'Fitxatge antic');
+        \App\Models\AuditLog::create(['user_id' => $a->id, 'action' => 'FITXATGE_ENTRADA', 'entity_type' => 'work_log', 'entity_id' => $denegat->id,
+            'description' => 'Entrada sense ubicació (ubicació denegada al dispositiu)', 'ubicacio' => false, 'permis_ubicacio' => 'denied']);
+        \App\Models\AuditLog::create(['user_id' => $a->id, 'action' => 'FITXATGE_ENTRADA', 'entity_type' => 'work_log', 'entity_id' => $apagat->id,
+            'description' => 'Entrada sense ubicació (no s\'ha pogut obtenir la ubicació)', 'ubicacio' => false, 'permis_ubicacio' => 'granted']);
+
+        Sanctum::actingAs($this->u('hr', 'RRHH'));
+        $p = $this->getJson('/api/v1/work-logs/sense-ubicacio')->assertOk()->json('persones.0');
+        $this->assertSame([1, 1, 1], [$p['causa_denegat'], $p['causa_senyal'], $p['causa_desconeguda']]);
+
+        $d = collect($this->getJson("/api/v1/work-logs/sense-ubicacio/{$a->id}")->assertOk()->json());
+        $this->assertSame(['denegat', 'denied'], [$d->firstWhere('work_log_id', $denegat->id)['causa'], $d->firstWhere('work_log_id', $denegat->id)['permis']]);
+        $this->assertSame(['senyal', 'granted'], [$d->firstWhere('work_log_id', $apagat->id)['causa'], $d->firstWhere('work_log_id', $apagat->id)['permis']]);
+        $this->assertNull($d->firstWhere('work_log_id', $vell->id)['causa']);
+    }
+
+    // RRHH/Admin deixen notes de seguiment per fitxatge; queden amb l'autor i es veuen al detall.
+    public function test_notes_de_seguiment(): void
+    {
+        $a = $this->u('worker', 'Anna');
+        $l = $this->fitxatge($a, now('Europe/Madrid')->toDateString(), 'GPS no disponible — anotació automàtica');
+        $hr = $this->u('hr', 'Marta RRHH');
+
+        Sanctum::actingAs($a);
+        $this->postJson('/api/v1/work-logs/sense-ubicacio-notes', ['work_log_id' => $l->id, 'nota' => 'prova'])->assertForbidden();
+
+        Sanctum::actingAs($hr);
+        $this->postJson('/api/v1/work-logs/sense-ubicacio-notes', ['work_log_id' => $l->id, 'nota' => 'ab'])->assertStatus(422);
+        $this->postJson('/api/v1/work-logs/sense-ubicacio-notes', ['work_log_id' => $l->id, 'tipus' => 'trucada', 'causa' => 'apagada', 'nota' => 'Ho tenia apagat'])
+            ->assertCreated()->assertJsonPath('0.autor', 'Marta RRHH');
+
+        $detall = $this->getJson("/api/v1/work-logs/sense-ubicacio/{$a->id}")->assertOk()->json();
+        $this->assertSame(['trucada', 'apagada', 'Ho tenia apagat'], [$detall[0]['notes'][0]['tipus'], $detall[0]['notes'][0]['causa'], $detall[0]['notes'][0]['nota']]);
+    }
 }

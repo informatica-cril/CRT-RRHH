@@ -33,6 +33,9 @@
       <label class="text-small text-muted">Moment<br>
         <select class="form-input" v-model="moment" style="width:120px;"><option value="">Tots</option><option value="ENTRADA">Entrada</option><option value="SORTIDA">Sortida</option></select>
       </label>
+      <label class="text-small text-muted">Departament<br>
+        <select class="form-input" v-model="departament" style="width:220px;"><option value="">Tots</option><option v-for="d in resum.departaments || []" :key="d.id" :value="d.id">{{ d.name }}</option></select>
+      </label>
       <label class="text-small text-muted">Centre<br>
         <select class="form-input" v-model="centre" style="width:160px;"><option value="">Tots</option><option v-for="c in resum.centres || []" :key="c" :value="c">{{ c }}</option></select>
       </label>
@@ -154,6 +157,7 @@ const fa7 = new Date(); fa7.setDate(fa7.getDate() - 6)
 const desde = ref(iso(fa7))
 const fins = ref(iso(new Date()))
 const userId = ref('')
+const departament = ref('')
 const moment = ref('')
 const centre = ref('')
 const ubicacio = ref('')
@@ -175,13 +179,14 @@ const TIPUS = [{ v: '', n: 'Tots' }, { v: 'mòbil', n: 'Mòbils' }, { v: 'ordina
 const comptaTipus = (t) => dispositius.value.filter(d => !t || d.tipus === t).length
 const dispositiusVisibles = computed(() => dispositius.value.filter(d => !tipusSel.value || d.tipus === tipusSel.value))
 
-const hiHaFiltres = computed(() => !!(userId.value || moment.value || centre.value || ubicacio.value || permis.value || cerca.value))
+const hiHaFiltres = computed(() => !!(userId.value || departament.value || moment.value || centre.value || ubicacio.value || permis.value || cerca.value))
 
 function filtres() {
   const p = {}
   if (desde.value) p.desde = desde.value
   if (fins.value) p.fins = fins.value
   if (userId.value) p.user_id = userId.value
+  if (departament.value) p.departament_id = departament.value
   if (moment.value) p.moment = moment.value
   if (centre.value) p.centre = centre.value
   if (ubicacio.value) p.ubicacio = ubicacio.value
@@ -216,12 +221,12 @@ async function exportaCsv() {
   try { await db.downloadOrigenFitxatgesCsv(filtres()) } catch (e) { console.error(e) } finally { exportant.value = false }
 }
 
-function netejaFiltres() { userId.value = moment.value = centre.value = ubicacio.value = permis.value = cerca.value = '' }
+function netejaFiltres() { userId.value = departament.value = moment.value = centre.value = ubicacio.value = permis.value = cerca.value = '' }
 function filtraPersona(id) { userId.value = id; vista.value = 'registre' }
 
 onMounted(() => { if (route.query.permis) permis.value = String(route.query.permis); fetchData() })
 let temporitzador = null
-watch([desde, fins, userId, moment, centre, ubicacio, permis, cerca], () => {
+watch([desde, fins, userId, departament, moment, centre, ubicacio, permis, cerca], () => {
   clearTimeout(temporitzador)
   temporitzador = setTimeout(() => { pagina.value = 1; fetchData() }, 300)
 })

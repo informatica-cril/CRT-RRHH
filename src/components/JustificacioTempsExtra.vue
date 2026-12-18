@@ -123,8 +123,8 @@ async function tanca() {
 }
 
 watch(() => route.name, () => { ajornades.value = []; carrega() })
-onMounted(() => { carrega(); window.addEventListener('cril:canvi-dades', enCanvi) })
-onUnmounted(() => { clearTimeout(rellotge); window.removeEventListener('cril:canvi-dades', enCanvi) })
+onMounted(() => { carrega(); window.addEventListener('crt:canvi-dades', enCanvi) })
+onUnmounted(() => { clearTimeout(rellotge); window.removeEventListener('crt:canvi-dades', enCanvi) })
 </script>
 
 <style scoped>

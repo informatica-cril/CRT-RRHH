@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Support\CentreIp;
 use App\Support\DispositiuInfo;
+use App\Support\FiltreDepartament;
 use Illuminate\Http\Request;
 
 /**
@@ -21,7 +22,7 @@ class OrigenFitxatgesController extends Controller
     {
         $request->validate([
             'desde' => 'nullable|date_format:Y-m-d', 'fins' => 'nullable|date_format:Y-m-d',
-            'user_id' => 'nullable|integer', 'centre' => 'nullable|string|max:80',
+            'user_id' => 'nullable|integer', 'departament_id' => 'nullable|integer', 'centre' => 'nullable|string|max:80',
             'ubicacio' => 'nullable|in:amb,sense', 'permis' => 'nullable|in:granted,denied,prompt',
             'moment' => 'nullable|in:ENTRADA,SORTIDA', 'q' => 'nullable|string|max:100',
         ]);
@@ -33,6 +34,7 @@ class OrigenFitxatgesController extends Controller
         if ($request->filled('desde')) $q->whereDate('audit_logs.created_at', '>=', $request->desde);
         if ($request->filled('fins')) $q->whereDate('audit_logs.created_at', '<=', $request->fins);
         if ($request->filled('user_id')) $q->where('audit_logs.user_id', $request->user_id);
+        if ($request->filled('departament_id')) FiltreDepartament::aplica($q, $request->departament_id);
         if ($request->filled('moment')) $q->where('audit_logs.action', 'FITXATGE_' . $request->moment);
         if ($request->filled('ubicacio')) $q->where('audit_logs.ubicacio', $request->ubicacio === 'amb');
         if ($request->filled('permis')) $q->where('audit_logs.permis_ubicacio', $request->permis);
@@ -50,7 +52,7 @@ class OrigenFitxatgesController extends Controller
     public function index(Request $request)
     {
         $this->validar($request);
-        $q = $this->filtrada($request)->with('user:id,name,work_type')->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id');
+        $q = $this->filtrada($request)->with('user:id,name,role,work_type')->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id');
 
         return response()->json($q->paginate(min((int) $request->input('per_page', 100), 500)));
     }
@@ -87,6 +89,7 @@ class OrigenFitxatgesController extends Controller
             'permis_denegat' => $base()->where('audit_logs.permis_ubicacio', 'denied')->count(),
             'fora_centres' => CentreIp::filtra($base(), config('centres.fora', 'Fora dels centres'))->count(),
             'centres' => CentreIp::noms(),
+            'departaments' => FiltreDepartament::opcions(),
             'persones' => $llista,
         ]);
     }
@@ -129,13 +132,13 @@ class OrigenFitxatgesController extends Controller
     public function export(Request $request)
     {
         $this->validar($request);
-        $q = $this->filtrada($request)->with('user:id,name,work_type')->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id');
+        $q = $this->filtrada($request)->with(['user:id,name,role,work_type', 'user.departments'])->orderByDesc('audit_logs.created_at')->orderByDesc('audit_logs.id');
         $neteja = fn ($v) => is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
 
         try {
             AuditLog::create([
                 'user_id' => $request->user()->id, 'action' => 'EXPORT_ORIGEN_FITXATGES', 'entity_type' => 'audit_logs',
-                'description' => 'Exportació CSV de l\'origen dels fitxatges (filtres: ' . json_encode($request->only(['desde', 'fins', 'user_id', 'centre', 'ubicacio', 'permis', 'moment', 'q']), JSON_UNESCAPED_UNICODE) . ')',
+                'description' => 'Exportació CSV de l\'origen dels fitxatges (filtres: ' . json_encode($request->only(['desde', 'fins', 'user_id', 'departament_id', 'centre', 'ubicacio', 'permis', 'moment', 'q']), JSON_UNESCAPED_UNICODE) . ')',
                 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
             ]);
         } catch (\Throwable $e) { /* la traça no bloqueja */ }
@@ -143,7 +146,7 @@ class OrigenFitxatgesController extends Controller
         return response()->streamDownload(function () use ($q, $neteja) {
             $o = fopen('php://output', 'w');
             fwrite($o, "\xEF\xBB\xBF");
-            fputcsv($o, ['Data', 'Persona', 'Modalitat', 'Moment', 'Centre', 'IP', 'Marca', 'Model', 'Navegador', 'Sistema', 'Ubicació', 'Permís d\'ubicació', 'Detall'], ';');
+            fputcsv($o, ['Data', 'Persona', 'Modalitat', 'Moment', 'Centre', 'IP', 'Marca', 'Model', 'Navegador', 'Sistema', 'Ubicació', 'Permís d\'ubicació', 'Detall', 'Departament'], ';');
             $n = 0;
             foreach ($q->lazyById(1000, 'audit_logs.id', 'id') as $l) {
                 if (++$n > 50000) break;
@@ -154,6 +157,7 @@ class OrigenFitxatgesController extends Controller
                     $d['marca'], $d['model'], $d['navegador'], $d['so'],
                     $l->ubicacio === null ? '' : ($l->ubicacio ? 'amb' : 'sense'),
                     ['granted' => 'concedit', 'denied' => 'denegat', 'prompt' => 'pendent'][$l->permis_ubicacio] ?? '', $l->description,
+                    FiltreDepartament::text($l->user),
                 ]), ';');
             }
             fclose($o);

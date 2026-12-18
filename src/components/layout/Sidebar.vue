@@ -6,7 +6,8 @@
 
     <!-- Menú agrupat per tasques, de la més diària a la menys. Les condicions de rol de cada entrada
          són les de sempre; una secció només surt si el rol en pot veure alguna entrada. -->
-    <div class="sidebar-section-title">Avui</div>
+    <!-- «Dia a dia»: les pantalles que es fan servir cada dia, sempre visibles. -->
+    <div class="sidebar-section-title">Dia a dia</div>
     <ul class="sidebar-nav">
       <li>
         <router-link to="/" :class="{ active: $route.name === 'dashboard' }">
@@ -21,10 +22,11 @@
           <span v-if="totalSafata > 0" class="nav-badge" :title="totalSafata + ' coses esperen una decisió'">{{ totalSafata }}</span>
         </router-link>
       </li>
-      <li v-if="authStore.isAdmin">
-        <router-link to="/worker/chat" :class="{ active: $route.name === 'worker-chat' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>Missatges</span>
+      <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/incidencies" :class="{ active: $route.name === 'incidencies' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Incidències</span>
+          <span v-if="incidenciesObertes > 0" class="nav-badge">{{ incidenciesObertes }}</span>
         </router-link>
       </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
@@ -34,17 +36,13 @@
           <span v-if="canvisPendents > 0" class="nav-badge">{{ canvisPendents }}</span>
         </router-link>
       </li>
-      <li v-if="authStore.isAdmin || authStore.isHr">
-        <router-link to="/incidencies" :class="{ active: $route.name === 'incidencies' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-          <span>Incidències</span>
-          <span v-if="incidenciesObertes > 0" class="nav-badge">{{ incidenciesObertes }}</span>
+      <li>
+        <router-link to="/absences" :class="{ active: $route.name === 'absences' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Absències i permisos</span>
+          <span v-if="absenciesPendents > 0" class="nav-badge" :title="absenciesPendents + ' permisos per aprovar'">{{ absenciesPendents }}</span>
         </router-link>
       </li>
-    </ul>
-
-    <div class="sidebar-section-title">Temps de treball</div>
-    <ul class="sidebar-nav">
       <li>
         <router-link to="/work-logs" :class="{ active: $route.name === 'work-logs' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
@@ -58,6 +56,37 @@
           <span>Sense ubicació</span>
         </router-link>
       </li>
+      <li v-if="authStore.canManageStaff">
+        <router-link to="/employees" :class="{ active: $route.name === 'employees' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Treballadors</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin">
+        <router-link to="/payrolls-admin" :class="{ active: $route.name === 'payrolls-admin' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>{{ t('payrolls') }}</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.canManageStaff">
+        <router-link to="/comite" :class="{ active: $route.name === 'comite' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M16 3.5l2 2"/></svg>
+          <span>Comitè d'empresa</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin">
+        <router-link to="/audit" :class="{ active: $route.name === 'audit' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>{{ t('audit') }}</span>
+        </router-link>
+      </li>
+    </ul>
+
+    <div class="sidebar-section-title sidebar-toggle" role="button" tabindex="0" :aria-expanded="obert('temps-de-treball')" @click="alterna('temps-de-treball')" @keydown.enter.prevent="alterna('temps-de-treball')">
+      <span>Temps de treball</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('temps-de-treball') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-show="obert('temps-de-treball')">
       <li v-if="authStore.isAdmin || authStore.isHr">
         <router-link to="/origen-fitxatges" :class="{ active: $route.name === 'origen-fitxatges' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
@@ -68,13 +97,6 @@
         <router-link to="/hours-control" :class="{ active: $route.name === 'hours-control' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Control d'hores</span>
-        </router-link>
-      </li>
-      <li>
-        <router-link to="/absences" :class="{ active: $route.name === 'absences' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Absències i permisos</span>
-          <span v-if="absenciesPendents > 0" class="nav-badge" :title="absenciesPendents + ' permisos per aprovar'">{{ absenciesPendents }}</span>
         </router-link>
       </li>
       <li>
@@ -111,20 +133,11 @@
       </li>
     </ul>
 
-    <div class="sidebar-section-title" v-if="authStore.isStaff">Persones</div>
-    <ul class="sidebar-nav" v-if="authStore.isStaff">
-      <li v-if="authStore.canManageStaff">
-        <router-link to="/employees" :class="{ active: $route.name === 'employees' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Treballadors</span>
-        </router-link>
-      </li>
-      <li v-if="authStore.isAdmin">
-        <router-link to="/payrolls-admin" :class="{ active: $route.name === 'payrolls-admin' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          <span>{{ t('payrolls') }}</span>
-        </router-link>
-      </li>
+    <div class="sidebar-section-title sidebar-toggle" v-if="authStore.isStaff" role="button" tabindex="0" :aria-expanded="obert('persones')" @click="alterna('persones')" @keydown.enter.prevent="alterna('persones')">
+      <span>Persones</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('persones') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-if="authStore.isStaff" v-show="obert('persones')">
       <li v-if="authStore.isAdmin">
         <router-link to="/documents" :class="{ active: $route.name === 'documents' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
@@ -139,14 +152,11 @@
       </li>
     </ul>
 
-    <div class="sidebar-section-title" v-if="authStore.canManageStaff || esRepresentant">Representació dels treballadors</div>
-    <ul class="sidebar-nav" v-if="authStore.canManageStaff || esRepresentant">
-      <li v-if="authStore.canManageStaff">
-        <router-link to="/comite" :class="{ active: $route.name === 'comite' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M16 3.5l2 2"/></svg>
-          <span>Comitè d'empresa</span>
-        </router-link>
-      </li>
+    <div class="sidebar-section-title sidebar-toggle" v-if="authStore.canManageStaff || esRepresentant" role="button" tabindex="0" :aria-expanded="obert('representacio-dels-treballadors')" @click="alterna('representacio-dels-treballadors')" @keydown.enter.prevent="alterna('representacio-dels-treballadors')">
+      <span>Representació dels treballadors</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('representacio-dels-treballadors') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-if="authStore.canManageStaff || esRepresentant" v-show="obert('representacio-dels-treballadors')">
       <li v-if="esRepresentant">
         <router-link to="/worker/comite" :class="{ active: $route.name === 'worker-comite' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M16 3.5l2 2"/></svg>
@@ -161,8 +171,11 @@
       </li>
     </ul>
 
-    <div class="sidebar-section-title" v-if="authStore.canManageStaff">Expedients i compliment</div>
-    <ul class="sidebar-nav" v-if="authStore.canManageStaff">
+    <div class="sidebar-section-title sidebar-toggle" v-if="authStore.canManageStaff" role="button" tabindex="0" :aria-expanded="obert('expedients-i-compliment')" @click="alterna('expedients-i-compliment')" @keydown.enter.prevent="alterna('expedients-i-compliment')">
+      <span>Expedients i compliment</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('expedients-i-compliment') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-if="authStore.canManageStaff" v-show="obert('expedients-i-compliment')">
       <li v-if="authStore.canManageStaff">
         <a href="#" @click.prevent="expedientObert = !expedientObert" :class="{ active: ['expedient','disciplinary'].includes($route.name) && !expedientObert }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -208,18 +221,21 @@
       </li>
     </ul>
 
-    <div class="sidebar-section-title">Informes i control</div>
-    <ul class="sidebar-nav">
+    <div class="sidebar-section-title sidebar-toggle" role="button" tabindex="0" :aria-expanded="obert('informes-i-control')" @click="alterna('informes-i-control')" @keydown.enter.prevent="alterna('informes-i-control')">
+      <span>Informes i control</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('informes-i-control') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-show="obert('informes-i-control')">
+      <li v-if="authStore.isAdmin">
+        <router-link to="/worker/chat" :class="{ active: $route.name === 'worker-chat' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Missatges</span>
+        </router-link>
+      </li>
       <li>
         <router-link to="/reports" :class="{ active: $route.name === 'reports' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>{{ t('reports') }}</span>
-        </router-link>
-      </li>
-      <li v-if="authStore.isAdmin">
-        <router-link to="/audit" :class="{ active: $route.name === 'audit' }">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>{{ t('audit') }}</span>
         </router-link>
       </li>
       <li v-if="authStore.canManageStaff && authStore.user?.role !== 'hr'">
@@ -242,8 +258,11 @@
       </li>
     </ul>
 
-    <div class="sidebar-section-title" v-if="authStore.canManageStaff">Configuració</div>
-    <ul class="sidebar-nav" v-if="authStore.canManageStaff">
+    <div class="sidebar-section-title sidebar-toggle" v-if="authStore.canManageStaff" role="button" tabindex="0" :aria-expanded="obert('configuracio')" @click="alterna('configuracio')" @keydown.enter.prevent="alterna('configuracio')">
+      <span>Configuració</span>
+      <svg v-if="authStore.isStaff" class="sidebar-chevron" width="14" height="14" :class="{ girat: obert('configuracio') }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <ul class="sidebar-nav" v-if="authStore.canManageStaff" v-show="obert('configuracio')">
       <li v-if="authStore.canManageStaff">
         <router-link to="/permisos-config" :class="{ active: $route.name === 'permisos-config' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -341,6 +360,19 @@ const teApps = ref(false)
 const unreadCount = ref(0)
 const expedientObert = ref(['expedient', 'disciplinary'].includes(router.currentRoute.value.name))
 
+// Seccions plegables del menú: «Dia a dia» sempre es veu; la resta es plega i recorda què has obert.
+// Una secció s'obre sola si la pantalla on ets hi pertany. Qui no és de gestió ho veu tot desplegat.
+const CLAU_MENU = 'crt:menu-obert'
+const oberts = ref((() => { try { return JSON.parse(localStorage.getItem(CLAU_MENU) || '{}') } catch (e) { return {} } })())
+const RUTES_SECCIO = {"temps-de-treball": ["auth-codes", "conteig-jornada", "disponibilitat", "excedencies", "hours-control", "origen-fitxatges", "quadrant"], "persones": ["biblioteca", "calendaris-admin", "documents"], "representacio-dels-treballadors": ["rlt", "worker-comite"], "expedients-i-compliment": ["certified-mail", "compliance", "conciliacio", "disciplinary", "expedient", "rendiment"], "informes-i-control": ["chat-admin", "integrity", "millores", "reports", "worker-chat"], "configuracio": ["break-settings", "horaris-programats", "permisos-config", "plantilles-horari", "portal-accessos", "segon-factor"]}
+const rutaActual = computed(() => router.currentRoute.value.name)
+const obert = (clau) => !authStore.isStaff || (oberts.value[clau] ?? (RUTES_SECCIO[clau] || []).includes(rutaActual.value))
+function alterna(clau) {
+  if (!authStore.isStaff) return
+  oberts.value = { ...oberts.value, [clau]: !obert(clau) }
+  try { localStorage.setItem(CLAU_MENU, JSON.stringify(oberts.value)) } catch (e) { /* sense emmagatzematge: no es recorda */ }
+}
+
 async function fetchCounts() {
   if (!authStore.isStaff) return
   try {
@@ -376,3 +408,10 @@ onMounted(() => {
   onUnmounted(() => { clearInterval(interval); clearTimeout(espera); window.removeEventListener('crt:canvi-dades', enCanviar); treuRuta() })
 })
 </script>
+
+<style scoped>
+.sidebar-toggle { display: flex; align-items: center; justify-content: space-between; cursor: pointer; user-select: none; }
+.sidebar-toggle:hover { color: #fff; }
+.sidebar-chevron { width: 14px; height: 14px; opacity: .85; transition: transform .2s; }
+.sidebar-chevron.girat { transform: rotate(90deg); }
+</style>

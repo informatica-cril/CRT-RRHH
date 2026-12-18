@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\SenseUbicacioNota;
 use App\Models\User;
 use App\Models\WorkLog;
 use App\Models\WorkLogModification;
@@ -44,6 +46,91 @@ class SenseUbicacioController extends Controller
         return str_contains((string) $comentari, 'anotació automàtica');
     }
 
+    /**
+     * Causa i estat del permís de cada marca, de la traça d'auditoria del fitxatge (entity_id = work_log_id).
+     * Retorna [work_log_id => ['inici' => [causa, permis], 'final' => [causa, permis]]]. Els fitxatges anteriors
+     * a l'enregistrament de la causa no hi surten: queden «sense dada».
+     */
+    private function causes($ids): array
+    {
+        if (collect($ids)->isEmpty()) return [];
+        $res = [];
+        AuditLog::whereIn('entity_id', collect($ids)->unique()->values())->where('entity_type', 'work_log')
+            ->whereIn('action', ['FITXATGE_ENTRADA', 'FITXATGE_SORTIDA'])->where('ubicacio', false)
+            ->orderBy('id')->get(['entity_id', 'action', 'description', 'permis_ubicacio'])
+            ->each(function ($l) use (&$res) {
+                $marca = $l->action === 'FITXATGE_SORTIDA' ? 'final' : 'inici';
+                $res[$l->entity_id][$marca] = [self::causa($l->description, $l->permis_ubicacio), $l->permis_ubicacio];
+            });
+
+        return $res;
+    }
+
+    /** Notes de seguiment per fitxatge, de la més antiga a la més nova. */
+    private function notes($ids): array
+    {
+        if (collect($ids)->isEmpty()) return [];
+
+        return SenseUbicacioNota::with('autor:id,name')->whereIn('work_log_id', collect($ids)->unique()->values())
+            ->orderBy('id')->get()->groupBy('work_log_id')->map(fn ($g) => $g->map(fn ($n) => [
+                'id' => $n->id, 'autor' => $n->autor->name ?? '—', 'tipus' => $n->tipus, 'causa' => $n->causa,
+                'nota' => $n->nota, 'data' => $n->created_at?->timezone('Europe/Madrid')->format('Y-m-d H:i'),
+            ])->values())->all();
+    }
+
+    /** Tot el que se sap d'un fitxatge sense ubicació (causa i permís de cada marca + notes), per a la fitxa del fitxatge. */
+    public function fitxatge(WorkLog $workLog)
+    {
+        $marques = WorkLogModification::where('work_log_id', $workLog->id)->where('action', 'registre_manual')->get(['comment']);
+        $causes = $this->causes([$workLog->id])[$workLog->id] ?? [];
+        $notes = $this->notes([$workLog->id])[$workLog->id] ?? [];
+
+        // Origen de cada marca (centre, dispositiu, ubicació i permís), de la mateixa auditoria. Sense IP ni coordenades.
+        $origen = AuditLog::where('entity_type', 'work_log')->where('entity_id', $workLog->id)
+            ->whereIn('action', ['FITXATGE_ENTRADA', 'FITXATGE_SORTIDA'])->orderBy('id')->get()
+            ->map(fn ($l) => [
+                'marca' => $l->action === 'FITXATGE_SORTIDA' ? 'final' : 'inici',
+                'hora' => $l->created_at?->timezone('Europe/Madrid')->format('H:i'),
+                'centre' => $l->centre, 'dispositiu' => $l->dispositiu['resum'] ?? null,
+                'empresa' => $l->dispositiu_empresa, 'ubicacio' => $l->ubicacio, 'permis' => $l->permis_ubicacio,
+                'per_gestio' => str_contains((string) $l->description, 'fet per gestió'),
+            ])->values();
+
+        return response()->json([
+            'origen' => $origen,
+            'sense_ubicacio' => $marques->isNotEmpty() || ! empty($causes),
+            'marques' => collect(['inici', 'final'])->filter(fn ($k) => isset($causes[$k]) || $marques->contains(fn ($m) => self::marca($m->comment) === $k))
+                ->map(fn ($k) => ['marca' => $k, 'causa' => $causes[$k][0] ?? null, 'permis' => $causes[$k][1] ?? null,
+                    'automatica' => $marques->contains(fn ($m) => self::marca($m->comment) === $k && self::esAutomatica($m->comment))])->values(),
+            'notes' => $notes,
+        ]);
+    }
+
+    public function novaNota(Request $request)
+    {
+        $d = $request->validate([
+            'work_log_id' => 'required|integer|exists:work_logs,id',
+            'tipus' => 'nullable|in:trucada,missatge,presencial,altre',
+            'causa' => 'nullable|in:apagada,error,denegat,altre',
+            'nota' => 'required|string|min:3|max:1000',
+        ]);
+        $n = SenseUbicacioNota::create([
+            'work_log_id' => $d['work_log_id'], 'autor_id' => $request->user()->id,
+            'tipus' => $d['tipus'] ?? 'altre', 'causa' => $d['causa'] ?? null, 'nota' => trim($d['nota']),
+        ]);
+
+        return response()->json($this->notes([$n->work_log_id])[$n->work_log_id] ?? [], 201);
+    }
+
+    /** denegat = permís refusat; senyal = permís concedit però el dispositiu no dona posició (apagat, sense senyal, error). */
+    public static function causa(?string $descripcio, ?string $permis): ?string
+    {
+        if ($permis === 'denied' || str_contains((string) $descripcio, 'denegada')) return 'denegat';
+        if (str_contains((string) $descripcio, 'no s\'ha pogut obtenir')) return 'senyal';
+
+        return null;
+    }
+
     public function index(Request $request)
     {
         [$des, $fins] = $this->rang($request);
@@ -55,8 +142,15 @@ class SenseUbicacioController extends Controller
             ->whereDate('date', '>=', $des)->whereDate('date', '<=', $fins)
             ->selectRaw('user_id, count(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
         $noms = User::whereIn('id', $marques->keys())->get(['id', 'name', 'work_type'])->keyBy('id');
+        $causes = $this->causes($marques->flatten(1)->pluck('work_log_id'));
 
-        $persones = $marques->map(function ($m, $uid) use ($totals, $noms) {
+        $persones = $marques->map(function ($m, $uid) use ($totals, $noms, $causes) {
+            // Per fitxatge: si alguna marca va ser per permís denegat compta com a «denegat»; la resta amb causa, com a «senyal».
+            $perCausa = $m->groupBy('work_log_id')->map(function ($g) use ($causes) {
+                $c = collect($causes[$g->first()->work_log_id] ?? [])->pluck(0)->filter();
+
+                return $c->contains('denegat') ? 'denegat' : ($c->contains('senyal') ? 'senyal' : null);
+            });
             $fitxatges = $m->pluck('work_log_id')->unique()->count();
             $total = max((int) ($totals[$uid] ?? 0), $fitxatges);
             // Un fitxatge per estat (status de work_logs), no per marca: és el que hi ha per revisar de debò.
@@ -74,6 +168,9 @@ class SenseUbicacioController extends Controller
                 'fitxatges_sense' => $fitxatges, 'fitxatges_total' => $total,
                 'pct' => $total ? round($fitxatges * 100 / $total) : 0,
                 'pendents' => $pendents, 'aprovats' => $aprovats, 'rebutjats' => $rebutjats,
+                'causa_denegat' => $perCausa->filter(fn ($c) => $c === 'denegat')->count(),
+                'causa_senyal' => $perCausa->filter(fn ($c) => $c === 'senyal')->count(),
+                'causa_desconeguda' => $perCausa->filter(fn ($c) => $c === null)->count(),
             ];
             // Primer qui té més fitxatges pendents de revisar; a igualtat, el % més alt.
         })->sort(fn ($a, $b) => $b['pendents'] <=> $a['pendents'] ?: $b['pct'] <=> $a['pct'])->values();
@@ -85,7 +182,12 @@ class SenseUbicacioController extends Controller
     {
         [$des, $fins] = $this->rang($request);
 
-        return response()->json($this->marques($des, $fins, $user->id)->sortByDesc('created_at')->values()->map(fn ($m) => [
+        $marques = $this->marques($des, $fins, $user->id);
+        $causes = $this->causes($marques->pluck('work_log_id'));
+        $notes = $this->notes($marques->pluck('work_log_id'));
+
+        return response()->json($marques->sortByDesc('created_at')->values()->map(fn ($m) => [
+            'notes' => $notes[$m->work_log_id] ?? [],
             'work_log_id' => $m->work_log_id,
             'date' => substr((string) $m->date, 0, 10),
             'status' => $m->status,
@@ -93,6 +195,8 @@ class SenseUbicacioController extends Controller
             'text' => $m->comment,
             'marca' => self::marca($m->comment),
             'motiu' => self::motiu($m->comment),
+            'causa' => ($causes[$m->work_log_id][self::marca($m->comment)] ?? [null, null])[0],
+            'permis' => ($causes[$m->work_log_id][self::marca($m->comment)] ?? [null, null])[1],
             'inici' => $m->start_time ? substr((string) $m->start_time, 11, 5) : null,
             'final' => $m->end_time ? substr((string) $m->end_time, 11, 5) : null,
         ]));

@@ -97,6 +97,27 @@ class WorkLogController extends Controller
             if (isset($retards[$w->id])) $w->setAttribute('retard_min', $retards[$w->id]);
         });
 
+        // Per què un fitxatge no porta ubicació: «denegat» (permís refusat al dispositiu) o «senyal» (apagada / sense senyal).
+        // De la traça d'auditoria del fitxatge; només l'estat, mai coordenades (camp nou: l'app mòbil l'ignora).
+        try {
+            $causes = [];
+            foreach ($logs->pluck('id')->chunk(1000) as $trosso) {
+                \App\Models\AuditLog::whereIn('entity_id', $trosso)->where('entity_type', 'work_log')
+                    ->whereIn('action', ['FITXATGE_ENTRADA', 'FITXATGE_SORTIDA'])->where('ubicacio', false)
+                    ->orderBy('id')->get(['entity_id', 'description', 'permis_ubicacio'])
+                    ->each(function ($a) use (&$causes) {
+                        $c = \App\Http\Controllers\Api\SenseUbicacioController::causa($a->description, $a->permis_ubicacio);
+                        // «Denegat» guanya sobre «senyal» si alguna marca va ser per permís refusat.
+                        if ($c && ($causes[$a->entity_id] ?? null) !== 'denegat') $causes[$a->entity_id] = $c;
+                    });
+            }
+            $logs->each(function ($w) use ($causes) {
+                if (isset($causes[$w->id])) $w->setAttribute('ubicacio_causa', $causes[$w->id]);
+            });
+        } catch (\Throwable $e) {
+            // informatiu: no pot fer fallar el llistat
+        }
+
         // Jornades obertes d'altres dies: si la persona ja ha declarat l'hora de sortida, es diu (camp nou: l'app mòbil
         // l'ignora). Passen de «sense sortida» a «sortida declarada per aplicar».
         $obertes = $logs->filter(fn ($w) => ! $w->getRawOriginal('end_time') && $w->status !== 'rejected'
