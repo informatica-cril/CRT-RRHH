@@ -6,6 +6,8 @@
 | Si no hi ha cap centre configurat, totes les IP públiques surten com «Fora dels centres».
 */
 return [
-    'ips' => [],
+    'ips' => [
+        'CRT' => ['192.168.3.'],
+    ],
     'fora' => 'Fora dels centres',
 ];
