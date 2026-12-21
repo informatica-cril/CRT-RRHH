@@ -1189,6 +1189,10 @@ const senseUbicacio = ref(false)
 const esAmbu = computed(() => ['AMBULATORIA', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))   // no hi ha posició (GPS apagat o sense senyal), no és «fora de zona»
 const potCanviar = computed(() => ['DOMICILIARIA', 'DOMICILIARIA_VALLES', 'DOMICILIARIA_AMBULATORIA'].includes(authStore.user?.work_type))
 const lastKnownPos = ref(null)
+// Darrera posició bona, només en memòria i només 2 min: si en fitxar la segona lectura falla (habitual en
+// ordinadors, que no tenen GPS) es fa servir aquesta en lloc de demanar un motiu. No es desa enlloc.
+const desaPosicio = (pos) => { lastKnownPos.value = { ...pos, rebuda: Date.now() } }
+const posicioRecent = (ara) => (lastKnownPos.value && ara - lastKnownPos.value.rebuda < 120000 ? lastKnownPos.value : null)
 const locationClass = computed(() => locationStatus.value)
 
 const showPermissionModal = ref(false)
@@ -1514,30 +1518,43 @@ async function confirmRestartWithAuth() {
 }
 
 async function doStartWorkday() {
+  const clic = Date.now()
+  let pos = null
   try {
     // Si la posició és poc precisa (dins del centre), es torna a provar una vegada abans de fitxar.
-    const pos = await afinaPosicio(await getCurrentPosition())
-    await workLogStore.startWorkday(pos.lat, pos.lng, null, null, pos.accuracy)
-    await nextTick()
-    setTimeout(initWorkerMap, 500)
-    startBreakCheckTimer()
+    pos = await afinaPosicio(await getCurrentPosition())
+    desaPosicio(pos)
   } catch (err) {
     // El registre MAI es bloqueja (EIPD §6.4):
     //  - codi 1 (permís DENEGAT — només possible en dispositiu personal; a la tablet
     //    Hexnode força la ubicació): flux de registre manual amb justificació.
     //  - resta (sensor/senyal/timeout): registre automàtic amb anotació.
     if (err && err.code === 1) {
+      lastKnownPos.value = null   // permís denegat: no s'aprofita cap posició anterior
       if (localStorage.getItem('crt_disp')) {
         // DISPOSITIU D'EMPRESA (Hexnode): la ubicació no es pot desactivar — cap flux manual
         alert('🔒 Aquest és un dispositiu d\'empresa: la ubicació és obligatòria i no es pot desactivar. Reactiva-la o contacta amb coordinació.')
         return
       }
       obreRegistreManual('entrada', 'denegat')
-    } else {
+      return
+    }
+    pos = posicioRecent(clic)
+    if (!pos) {
       // GPS apagat o sense senyal: abans s'anotava sol i sense preguntar (apagar el GPS sortia «gratis»).
       // Ara també es demana el motiu; el fitxatge es guarda igualment (EIPD §6.4) i RRHH en rep l'avís.
       obreRegistreManual('entrada', 'senyal')
+      return
     }
+  }
+  // A part: un error en desar (connexió, servidor) no és un problema d'ubicació i no s'ha de presentar com a tal.
+  try {
+    await workLogStore.startWorkday(pos.lat, pos.lng, null, null, pos.accuracy)
+    await nextTick()
+    setTimeout(initWorkerMap, 500)
+    startBreakCheckTimer()
+  } catch (e) {
+    alert(`No s'ha pogut registrar la jornada (${e?.message || 'error de connexió'}). No és un problema d'ubicació: recarrega la pàgina, comprova si la jornada ja hi consta i, si no, torna-ho a provar.`)
   }
 }
 
@@ -1626,8 +1643,9 @@ async function endWorkday() {
   // que arribi i com a màxim 4 s. Abans s'esperava una posició nova d'alta precisió fins a 6 s i
   // molta gent marxava sense que la sortida s'acabés de registrar.
   isFinishing.value = true
+  const clic = Date.now()
   let pos = null
-  try { pos = await afinaPosicio((await posicioRapida(4000)) || lastKnownPos.value, 5000) } catch (e) { pos = lastKnownPos.value }
+  try { pos = await afinaPosicio((await posicioRapida(4000)) || posicioRecent(clic), 5000) } catch (e) { pos = posicioRecent(clic) }
   isFinishing.value = false
   if (!pos?.lat) {
     // Sense ubicació: es demana el motiu, com a l'entrada. La jornada continua oberta fins que es confirma.
@@ -1844,6 +1862,7 @@ async function checkLocation() {
   senseUbicacio.value = false
   try {
     const pos = await afinaPosicio(await getCurrentPosition())
+    desaPosicio(pos)
     const assignment = await db.getActiveCpAssignment(authStore.userId)
     const result = await checkUserLocation(authStore.user, assignment, pos.lat, pos.lng, pos.accuracy)
     

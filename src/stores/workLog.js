@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { db } from '../services/db'
 import { auditLog } from '../services/audit'
-import { permisUbicacio } from '../utils/dispositiu'
+import { permisUbicacio, pantallaTactil } from '../utils/dispositiu'
 import { useAuthStore } from './auth'
 import { checkUserLocation } from '../services/geolocation'
 import { formatHM } from '../utils/formatHours'

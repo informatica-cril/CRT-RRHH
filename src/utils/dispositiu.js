@@ -9,3 +9,12 @@ export async function permisUbicacio() {
     return ''
   }
 }
+
+// Si la pantalla és tàctil ('1') o no ('0'). Permet distingir una tauleta en «mode ordinador» d'un ordinador de debò.
+export function pantallaTactil() {
+  try {
+    return typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? '1' : '0'
+  } catch (e) {
+    return ''
+  }
+}

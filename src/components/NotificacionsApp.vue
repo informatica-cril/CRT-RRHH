@@ -104,7 +104,7 @@ function arrenca() {
 }
 
 onMounted(() => { arrenca(); document.addEventListener('visibilitychange', carrega); window.addEventListener('incidencies-vistes', carrega) })
-onUnmounted(() => { atura(); clearInterval(timer); document.removeEventListener('visibilitychange', carrega); window.removeEventListener('incidencies-vistes', carrega) })
+onUnmounted(() => { clearInterval(timer); document.removeEventListener('visibilitychange', carrega); window.removeEventListener('incidencies-vistes', carrega) })
 watch(() => authStore.userId, (id, antic) => {
   items.value = []; vistes.clear()
   // Es recarreguen les «amagades» de l'usuari actual (clau pròpia): abans s'esborraven del tot
