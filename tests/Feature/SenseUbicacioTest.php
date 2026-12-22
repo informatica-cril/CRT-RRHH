@@ -135,4 +135,24 @@ class SenseUbicacioTest extends TestCase
         $this->getJson('/api/v1/work-logs/sense-ubicacio-resum')->assertOk()
             ->assertJsonStructure(['total', 'entrada_pct', 'sortida_pct']);
     }
+
+    // La llista diu des de quin dispositiu s'ha fitxat amb la ubicació denegada.
+    public function test_diu_el_dispositiu_amb_la_ubicacio_denegada(): void
+    {
+        $a = $this->u('worker', 'Anna');
+        $dia = now('Europe/Madrid')->toDateString();
+        foreach ([$this->fitxatge($a, $dia, 'Sense GPS'), $this->fitxatge($a, $dia, 'Sense GPS')] as $l) {
+            foreach (['FITXATGE_ENTRADA', 'FITXATGE_SORTIDA'] as $accio) {
+            \App\Models\AuditLog::create(['user_id' => $a->id, 'action' => $accio, 'entity_type' => 'work_log', 'entity_id' => $l->id,
+                'description' => 'Sense ubicació (ubicació denegada al dispositiu)', 'ubicacio' => false, 'permis_ubicacio' => 'denied',
+                'user_agent' => 'Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36']);
+            }
+        }
+
+        Sanctum::actingAs($this->u('hr', 'RRHH'));
+        $p = $this->getJson('/api/v1/work-logs/sense-ubicacio')->assertOk()->json('persones.0');
+        $this->assertCount(1, $p['dispositius_denegat']);
+        $this->assertStringContainsString('SM-X200', $p['dispositius_denegat'][0]['nom']);
+        $this->assertSame([null, 2], [$p['dispositius_denegat'][0]['empresa'], $p['dispositius_denegat'][0]['vegades']]);
+    }
 }

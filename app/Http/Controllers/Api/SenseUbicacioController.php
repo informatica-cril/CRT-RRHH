@@ -57,10 +57,11 @@ class SenseUbicacioController extends Controller
         $res = [];
         AuditLog::whereIn('entity_id', collect($ids)->unique()->values())->where('entity_type', 'work_log')
             ->whereIn('action', ['FITXATGE_ENTRADA', 'FITXATGE_SORTIDA'])->where('ubicacio', false)
-            ->orderBy('id')->get(['entity_id', 'action', 'description', 'permis_ubicacio'])
+            ->orderBy('id')->get(['entity_id', 'action', 'description', 'permis_ubicacio', 'user_agent', 'ip_address'])
             ->each(function ($l) use (&$res) {
                 $marca = $l->action === 'FITXATGE_SORTIDA' ? 'final' : 'inici';
-                $res[$l->entity_id][$marca] = [self::causa($l->description, $l->permis_ubicacio), $l->permis_ubicacio];
+                $res[$l->entity_id][$marca] = [self::causa($l->description, $l->permis_ubicacio), $l->permis_ubicacio,
+                    $l->dispositiu['resum'] ?? null];
             });
 
         return $res;
@@ -187,7 +188,16 @@ class SenseUbicacioController extends Controller
             $aprovats = $perFitxatge->filter(fn ($s) => $s === 'approved')->count();
             $rebutjats = $perFitxatge->filter(fn ($s) => $s === 'rejected')->count();
 
+            // Des de quins dispositius s'ha fitxat amb el permís denegat (un cop per fitxatge i dispositiu).
+            $dispositius = $m->pluck('work_log_id')->unique()
+                ->flatMap(fn ($id) => collect($causes[$id] ?? [])->where(0, 'denegat')
+                    ->map(fn ($c) => ['nom' => $c[2] ?: 'Dispositiu no registrat', 'empresa' => null])->unique()->values())
+                ->groupBy(fn ($d) => $d['nom'] . '|' . json_encode($d['empresa']))
+                ->map(fn ($g) => $g->first() + ['vegades' => $g->count()])
+                ->sortByDesc('vegades')->values();
+
             return [
+                'dispositius_denegat' => $dispositius,
                 'user_id' => (int) $uid, 'name' => $noms[$uid]->name ?? '—', 'work_type' => $noms[$uid]->work_type ?? null,
                 'marques' => $m->count(),
                 'automatiques' => $m->filter(fn ($x) => self::esAutomatica($x->comment))->count(),
