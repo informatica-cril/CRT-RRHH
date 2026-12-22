@@ -7,9 +7,8 @@
       </div>
       <div class="page-actions cf-filtres">
         <input type="month" class="form-input" v-model="mes" :max="mesActual" aria-label="Mes" />
-        <select v-if="perfils.length" class="form-select" v-model="perfil" aria-label="Departament">
-          <option value="">Tots els departaments</option>
-          <option v-for="p in perfils" :key="p" :value="p">{{ nomPerfil(p) }}</option>
+        <select v-if="Object.keys(tipusDe).length" class="form-select" v-model="ambit" aria-label="Àmbit">
+          <option v-for="a in AMBITS" :key="a[0]" :value="a[0]">{{ a[1] }}</option>
         </select>
         <input type="search" class="form-input" v-model="cerca" placeholder="Cerca una persona" aria-label="Cerca una persona" />
       </div>
@@ -72,17 +71,18 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { db } from '../services/db'
 import { TIPUS, CAUSES, resumCompliment, percentatge } from '../utils/compliment'
+import { AMBITS, esDeLAmbit } from '../utils/modalitats'
 import { diaLocal } from '../utils/diaLocal'
 
 const avui = diaLocal(new Date().toISOString())
 const mesActual = avui.slice(0, 7)
 const mes = ref(mesActual)
-const perfil = ref('')
+const ambit = ref('')
 const cerca = ref('')
 const tipus = ref('')
 const obert = ref(null)
 const logs = ref([])
-const perfilDe = ref({})
+const tipusDe = ref({})
 const carregant = ref(true)
 const error = ref('')
 
@@ -103,19 +103,16 @@ async function carrega() {
 watch(mes, (m) => { if (m) { obert.value = null; carrega() } })
 onMounted(async () => {
   carrega()
-  // El departament és només per filtrar: sense la llista de persones, la pantalla funciona igual.
+  // L'àmbit és només per filtrar: sense la llista de persones, la pantalla funciona igual.
   try {
     const persones = await db.getUsers()
-    perfilDe.value = Object.fromEntries(persones.filter(u => u.job_profile).map(u => [u.id, u.job_profile]))
-  } catch { /* sense filtre de departament */ }
+    tipusDe.value = Object.fromEntries(persones.filter(u => u.work_type).map(u => [u.id, u.work_type]))
+  } catch { /* sense filtre d'àmbit */ }
 })
-
-const perfils = computed(() => [...new Set(Object.values(perfilDe.value))].sort())
-const nomPerfil = p => p.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())
 
 const net = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const persones = computed(() => resumCompliment(logs.value, avui)
-  .filter(p => !perfil.value || perfilDe.value[p.id] === perfil.value)
+  .filter(p => esDeLAmbit(tipusDe.value[p.id], ambit.value))
   .filter(p => net(p.nom).includes(net(cerca.value.trim()))))
 
 const total = computed(() => persones.value.reduce((s, p) => s + p.total, 0))

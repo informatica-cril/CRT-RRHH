@@ -18,6 +18,9 @@
           {{ f[1] }}<em v-if="f[0] !== 'tots'">{{ totalEstat(f[0]) }}</em>
         </button>
       </div>
+      <select class="su-sel" :class="{ actiu: ambit }" v-model="ambit" aria-label="Àmbit">
+        <option v-for="a in AMBITS" :key="a[0]" :value="a[0]">{{ a[1] }}</option>
+      </select>
       <select class="su-sel" :class="{ actiu: filtre !== 'tots' }" v-model="filtre" aria-label="Motiu escrit">
         <option value="tots">Motiu: tots</option>
         <option value="sense">Sense motiu ({{ totalMotiu('sense') }})</option>
@@ -65,6 +68,7 @@
               <td class="num"><span class="su-n auto" v-if="senseMotiu(p)">{{ senseMotiu(p) }}</span><span v-else class="text-muted">0</span></td>
               <td class="su-causes">
                 <span v-if="p.causa_denegat" class="su-etq denegat su-clic" title="Permís de ubicació denegat al dispositiu. Clic per veure quins dies" @click="filtraCausa('denegat', p)">🚫 Denegat · {{ p.causa_denegat }}</span>
+                <small v-for="d in (p.dispositius_denegat || [])" :key="d.nom + d.empresa" class="su-disp">{{ d.nom }}{{ d.empresa === true ? ' · d\'empresa' : d.empresa === false ? ' · personal' : '' }} ({{ d.vegades }})</small>
                 <span v-if="p.causa_senyal" class="su-etq senyal su-clic" title="Permís concedit, però la ubicació estava apagada o sense senyal. Clic per veure quins dies" @click="filtraCausa('senyal', p)">📡 Apagada/sense senyal · {{ p.causa_senyal }}</span>
                 <span v-if="p.causa_desconeguda" class="text-muted text-small" title="Fitxatges anteriors a l'enregistrament de la causa">Sense dada · {{ p.causa_desconeguda }}</span>
               </td>
@@ -110,6 +114,7 @@
 import { ref, computed, onMounted } from 'vue'
 import api from '../services/apiClient'
 import { avisa } from '../utils/avisos'
+import { AMBITS, esDeLAmbit } from '../utils/modalitats'
 import SenseUbicacioNotes from '../components/SenseUbicacioNotes.vue'
 
 const MODALITATS = { DOMICILIARIA: 'Domiciliària BCN', DOMICILIARIA_VALLES: 'Domiciliària Vallès', AMBULATORIA: 'Ambulatòria', DOMICILIARIA_AMBULATORIA: 'Domiciliària i Ambulatòria' }
@@ -148,9 +153,11 @@ const suma = (f) => persones.value.reduce((n, p) => n + (Number(f(p)) || 0), 0)
 const totalEstat = (e) => suma(p => comptaEstat(p, e))
 const totalMotiu = (m) => suma(p => (m === 'sense' ? senseMotiu(p) : ambMotiu(p)))
 const totalCausa = (c) => suma(p => comptaCausa(p, c))
-const hiHaFiltres = computed(() => filtreEstat.value !== 'pendent' || filtre.value !== 'tots' || filtreCausa.value !== 'tots')
-function netejaFiltres() { filtreEstat.value = 'pendent'; filtre.value = 'tots'; filtreCausa.value = 'tots' }
+const ambit = ref('')
+const hiHaFiltres = computed(() => !!ambit.value || filtreEstat.value !== 'pendent' || filtre.value !== 'tots' || filtreCausa.value !== 'tots')
+function netejaFiltres() { ambit.value = ''; filtreEstat.value = 'pendent'; filtre.value = 'tots'; filtreCausa.value = 'tots' }
 const personesVisibles = computed(() => persones.value.filter(p =>
+  esDeLAmbit(p.work_type, ambit.value) &&
   (filtre.value === 'tots' || (filtre.value === 'sense' ? senseMotiu(p) > 0 : ambMotiu(p) > 0)) &&
   (filtreCausa.value === 'tots' || comptaCausa(p, filtreCausa.value) > 0) &&
   (filtreEstat.value === 'tots' || (comptaEstat(p, filtreEstat.value) || 0) > 0)))
@@ -201,6 +208,7 @@ onMounted(carrega)
 </script>
 
 <style scoped>
+.su-disp { display: block; color: var(--text-secondary); }
 .su-rang { display: flex; gap: 10px; flex-wrap: wrap; }
 .su-rang label { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--color-text-secondary); }
 .su-rang .form-input { width: auto; }
