@@ -1,4 +1,5 @@
-// Novetats que Informàtica vol anunciar a la plataforma. En publicar un canvi:
+// RRHH publica les seves des de l'app (pantalla «Publicar novetats»). Aquí només hi van les que
+// acompanyen un canvi de codi d'Informàtica. En publicar un canvi:
 //   1. Afegeix una entrada A DALT de la llista amb un `id` nou (data + lletra si n'hi ha més d'una).
 //   2. `per`: 'tothom', 'gestio' (Administració, RRHH, coordinació) o 'treballador'.
 // Cada persona veu l'avís un sol cop; l'historial queda a la pantalla «Ajuda».

@@ -24,22 +24,41 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { novetatsPer } from '../data/novetats'
+import { novetatsServidor } from '../services/novetats'
 
 const authStore = useAuthStore()
 const router = useRouter()
 const pendents = ref([])
+// Les del codi es recorden per data i les publicades des de l'app, pel número.
 const clau = () => `cril:novetats:${authStore.userId}`
+const clauApp = () => `cril:novetats-app:${authStore.userId}`
+const vista = (k) => { try { return localStorage.getItem(k) || '' } catch (e) { return '' /* sense emmagatzematge: es torna a avisar */ } }
+// A qui entra per primer cop no se li acumulen avisos vells.
+const DIES_VIGENT = 30
 
-function mira() {
-  const totes = authStore.userId ? novetatsPer(authStore) : []
-  let vista = ''
-  try { vista = localStorage.getItem(clau()) || '' } catch (e) { /* sense emmagatzematge: es torna a avisar */ }
-  // Els `id` comencen per la data: tot el que sigui posterior a l'últim vist és nou.
-  pendents.value = totes.filter(n => n.id > vista)
+async function mira() {
+  pendents.value = []
+  const usuari = authStore.userId
+  if (!usuari) return
+  const app = await novetatsServidor()
+  if (usuari !== authStore.userId) return
+  const vist = vista(clau())
+  const vistApp = Number(vista(clauApp())) || 0
+  const limit = new Date(Date.now() - DIES_VIGENT * 86400000).toISOString().slice(0, 10)
+  pendents.value = [
+    ...app.filter(n => n.num > vistApp && String(n.creada).slice(0, 10) >= limit),
+    // Els `id` del codi comencen per la data: tot el que sigui posterior a l'últim vist és nou.
+    ...novetatsPer(authStore).filter(n => n.id > vist),
+  ]
 }
 
 function entesos() {
-  try { localStorage.setItem(clau(), pendents.value[0].id) } catch (e) { /* res */ }
+  const app = pendents.value.filter(n => n.num)
+  const codi = pendents.value.filter(n => !n.num)
+  try {
+    if (app.length) localStorage.setItem(clauApp(), String(Math.max(...app.map(n => n.num))))
+    if (codi.length) localStorage.setItem(clau(), codi[0].id)
+  } catch (e) { /* res */ }
   pendents.value = []
 }
 

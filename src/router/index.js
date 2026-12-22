@@ -387,6 +387,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, permetInformatica: true }
   },
   {
+    path: '/novetats',
+    name: 'novetats',
+    component: () => import('../views/NovetatsAdminView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, nomesGestio: true }
+  },
+  {
     path: '/worker/compliance',
     name: 'worker-compliance',
     component: () => import('../views/WorkerComplianceView.vue'),

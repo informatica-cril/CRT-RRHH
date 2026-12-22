@@ -36,7 +36,13 @@
         </router-link>
       </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
-        <router-link to="/canvis" :class="{ active: $route.name === 'canvis' }">
+        <router-link to="/novetats" :class="{ active: $route.name === 'novetats' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11v3a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/></svg>
+          <span>Publicar novetats</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
+                <router-link to="/canvis" :class="{ active: $route.name === 'canvis' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
           <span>Canvis de zona o horari</span>
           <span v-if="canvisPendents > 0" class="nav-badge">{{ canvisPendents }}</span>

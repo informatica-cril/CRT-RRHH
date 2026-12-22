@@ -29,15 +29,18 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { pantallesDe, normCerca } from '../utils/cercaPantalles'
 import { GUIA } from '../data/guia'
 import { novetatsPer } from '../data/novetats'
+import { novetatsServidor } from '../services/novetats'
 
 const authStore = useAuthStore()
 const text = ref('')
-const novetats = computed(() => novetatsPer(authStore))
+const delServidor = ref([])
+onMounted(async () => { delServidor.value = await novetatsServidor() })
+const novetats = computed(() => [...delServidor.value, ...novetatsPer(authStore)])
 const apartats = computed(() => {
   const q = normCerca(text.value.trim())
   return pantallesDe(authStore)
