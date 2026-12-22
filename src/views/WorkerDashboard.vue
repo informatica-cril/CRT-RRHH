@@ -46,7 +46,9 @@
         <div>
           <div class="time-tracker" id="worker-clock">
             <div class="tracker-label">{{ workLogStore.isWorking ? 'Estàs treballant' : 'Encara no has començat la jornada' }}</div>
-            <div class="tracker-time">{{ workLogStore.formattedElapsed }}</div>
+            <!-- Abans de començar, l'hora d'ara (un comptador a zero no diu res); després, el temps treballat. -->
+            <div class="tracker-time">{{ workLogStore.isWorking || workLogStore.elapsed > 0 ? workLogStore.formattedElapsed : horaAra }}</div>
+            <div v-if="!workLogStore.isWorking && tramsAvui" class="tracker-horari">El teu horari d'avui: <strong>{{ tramsAvui }}</strong></div>
             <div v-if="workLogStore.isWorking && workLogStore.horaEntrada" class="tracker-entrada">
               Entrada a les <strong>{{ workLogStore.horaEntrada }}</strong>
               <template v-if="sortidaPrevista"> · sortida prevista a les <strong>{{ sortidaPrevista }}</strong></template>
@@ -57,6 +59,15 @@
               <div class="tracker-extra-text">{{ estatExtra.text }}</div>
               <button v-if="estatExtra.to === 'cap' || estatExtra.to === 'denegada'" class="tracker-extra-btn" @click="obreAvisExtra">
                 Demanar autorització o posar codi
+              </button>
+            </div>
+            <div class="tracker-buttons">
+              <button v-if="!workLogStore.isWorking" class="btn btn-start" @click="startWorkday" id="btn-clock-in">
+                ▶ {{ t('start_workday') }}
+              </button>
+              <button v-else class="btn btn-stop" @click="endWorkday" id="btn-clock-out" :disabled="isFinishing">
+                <span v-if="isFinishing" class="spinner-small" style="margin-right:8px;"></span>
+                <span v-else>⏹</span> {{ isFinishing ? 'Finalitzant...' : t('end_workday') }}
               </button>
             </div>
             <!-- Sense ubicació o fora de zona: avís gran amb un botó per refrescar (a la tauleta molta gent no sap com fer-ho) -->
@@ -71,18 +82,9 @@
               </div>
               <div class="avis-ubicacio-contacte">Si no se soluciona, contacta amb Informàtica.</div>
             </div>
-            <div class="location-status mb-md" :class="locationClass" style="display:inline-flex;margin:8px auto;">
+            <div v-if="locationText" class="location-status mb-md" :class="locationClass" style="display:inline-flex;margin:8px auto;">
               <span class="location-dot" :class="locationClass"></span>
               {{ locationText }}
-            </div>
-            <div class="tracker-buttons">
-              <button v-if="!workLogStore.isWorking" class="btn btn-start" @click="startWorkday" id="btn-clock-in">
-                ▶ {{ t('start_workday') }}
-              </button>
-              <button v-else class="btn btn-stop" @click="endWorkday" id="btn-clock-out" :disabled="isFinishing">
-                <span v-if="isFinishing" class="spinner-small" style="margin-right:8px;"></span>
-                <span v-else>⏹</span> {{ isFinishing ? 'Finalitzant...' : t('end_workday') }}
-              </button>
             </div>
           </div>
 
@@ -1155,6 +1157,12 @@ const horariSetmana = computed(() => {
     }
   })
 })
+const tramsAvui = computed(() => horariSetmana.value.find(d => d.avui)?.trams.join(' i ') || '')
+// L'hora que es veu al botó de fitxar.
+const textHora = () => new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })
+const horaAra = ref(textHora())
+const rellotge = setInterval(() => { horaAra.value = textHora() }, 5000)
+onUnmounted(() => clearInterval(rellotge))
 const horesSetmana = computed(() => horariSetmana.value.reduce((s, d) => s + d.hores, 0))
 
 // Horari (entrada-sortida) del dia d'avui, per omplir el buit sota el mapa de zona.
@@ -2347,4 +2355,9 @@ watch(() => activeTab.value, async (tab) => {
 .reg-separador::before, .reg-separador::after { content: ''; flex: 1; height: 1px; background: var(--color-border, #E2E8F0); }
 .avis-ubicacio-botons { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .avis-ubicacio-refresca { background: #dc2626; color: #fff; font-size: 1.05rem; font-weight: 700; padding: 12px 22px; border-radius: 12px; border: 0; width: 100%; max-width: 320px; }
+
+/* Fitxar ha de ser el més fàcil de tocar de la pantalla. */
+.tracker-horari { font-size: 1rem; opacity: .9; margin-bottom: 4px; }
+.time-tracker .tracker-buttons { display: block; width: 100%; max-width: 460px; margin: 8px auto 0; }
+.time-tracker .tracker-buttons .btn { width: 100%; min-height: 84px; justify-content: center; font-size: 1.5rem; font-weight: 700; border-radius: 16px; }
 </style>

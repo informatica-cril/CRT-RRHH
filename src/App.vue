@@ -58,7 +58,7 @@
          deixava el treballador sense nòmina, sense sol·licituds i —el més greu— sense
          poder llegir ni contestar una notificació disciplinària (art. 55.1 ET).
          Ara bloqueja el fitxatge, que és el que depèn de la ubicació, i no la resta. -->
-    <div v-if="!needsGeoConsent && nativeGeoDenied && isAuthenticated && potFitxar && !geoAvisTancat && !canviObligatori"
+    <div v-if="!needsGeoConsent && nativeGeoDenied && isAuthenticated && potFitxar && !geoAvisTancat && !canviObligatori && route.name !== 'worker-dashboard'"
          class="avis-ubicacio"
          style="position:fixed;left:0;right:0;z-index:9000;background:var(--color-card-bg,#fff);
                 border-top:3px solid var(--color-danger,#b42318);box-shadow:0 -8px 30px rgba(0,0,0,.15);padding:14px 18px;">
@@ -72,7 +72,7 @@
             sol·licituds, documents i notificacions— la pots fer servir amb normalitat.
           </div>
         </div>
-        <div style="display:flex;gap:8px;align-items:center;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn btn-primary" @click="refrescaPagina">🔄 Refrescar la pàgina</button>
           <button class="btn btn-outline" @click="checkNativeGeo">Ja l'he activat — Reintentar</button>
           <button class="btn btn-outline" @click="geoAvisTancat = true">Ara no</button>
