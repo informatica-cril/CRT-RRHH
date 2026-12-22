@@ -43,7 +43,16 @@ import { avisa } from '../utils/avisos'
 import { confirma } from '../utils/dialegs'
 import { diaDe, punts } from '../services/novetats'
 
-const PER = { tothom: 'Tothom', treballador: 'Només treballadors', gestio: 'Només gestió' }
+// Els mateixos codis que el model Novetat del servidor, que decideix qui hi entra.
+const PER = {
+  tothom: 'Tothom',
+  treballador: 'Tots els treballadors',
+  domi: 'Domiciliària (tota)',
+  domi_bcn: 'Domiciliària BCN',
+  domi_valles: 'Domiciliària Vallès',
+  ambu: 'Ambulatòria',
+  gestio: 'Només gestió',
+}
 
 const text = ref('')
 const per = ref('tothom')
