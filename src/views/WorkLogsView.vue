@@ -231,22 +231,15 @@
                   </div>
               </td>
               <td>
-                <!-- Una sola llista del que cal mirar, en frases curtes; si no hi ha res, es diu clarament. -->
-                <div v-if="avisos(log).length && log.status === 'pending'" class="wl-cal-revisar">Cal revisar:</div>
-                <ul v-if="avisos(log).length" class="wl-avisos">
-                  <li v-for="a in avisosVisibles(log)" :key="a.text" :class="'wl-avis-' + a.to" :title="a.ajuda">{{ a.text }}</li>
-                  <li v-if="avisos(log).length > 3" class="wl-avis-mes"><button type="button" @click="canviaAvisos(log.id)">{{ avisosOberts.includes(log.id) ? 'Mostrar-ne menys' : '+' + (avisos(log).length - 3) + ' més' }}</button></li>
-                </ul>
-                <button v-if="authStore.isStaff && log.end_time" type="button" class="wl-desglos-boto" @click="obreDesglos(log)">🔎 D'on surten els minuts?</button>
-                <!-- Les hores de més es decideixen amb els botons de la columna d'accions. -->
-                <template v-if="extraPerDecidir(log)"></template>
-                <!-- Si el motiu de per què no s'ha aprovat sol ja surt a la llista d'avisos de dalt (hores extra, temps fora
-                     d'horari), no es repeteix. -->
-                <template v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto && motiuRepetit(log)"></template>
-                <span v-else-if="log.status === 'pending' && log.end_time && log.motiu_no_auto" class="wl-avis-groc wl-motiu" title="Per això no s'ha aprovat sol">{{ etiqueta('noAuto', log.motiu_no_auto) }}</span>
-                <span v-else-if="log.status === 'pending' && log.end_time && 'motiu_no_auto' in log" class="wl-ok" title="Compleix les condicions: s'aprova amb «Aprovar els correctes»">✓ Tot quadra</span>
-                <span v-else-if="log.status === 'pending' && log.end_time" class="text-muted">—</span>
-                <span v-else class="text-muted">—</span>
+                <!-- A la taula només un botó: els motius i el compte de minuts s'obren en una finestra. -->
+                <button v-if="nombreAvisos(log)" type="button" class="wl-revisar-boto" :class="{ resolt: log.status !== 'pending' }" @click="obreRevisio(log)">
+                  {{ log.status === 'pending' ? '⚠ Cal revisar' : 'Avisos' }} ({{ nombreAvisos(log) }})
+                </button>
+                <template v-else>
+                  <span v-if="!extraPerDecidir(log) && log.status === 'pending' && log.end_time && 'motiu_no_auto' in log && !log.motiu_no_auto" class="wl-ok" title="Compleix les condicions: s'aprova amb «Aprovar els correctes»">✓ Tot quadra</span>
+                  <span v-else class="text-muted">—</span>
+                  <button v-if="authStore.isStaff && log.end_time" type="button" class="wl-desglos-boto" @click="obreRevisio(log)">🔎 Minuts</button>
+                </template>
               </td>
               <td>
                 <div style="display:flex;gap:6px;flex-direction:column;align-items:flex-start;">
@@ -353,13 +346,28 @@
       </div>
     </div>
 
-    <!-- D'on surten els minuts d'un fitxatge -->
-    <div v-if="desglos" class="modal-overlay" @click.self="desglos = null">
+    <!-- El que cal revisar d'un fitxatge i d'on surten els minuts -->
+    <div v-if="revisio" class="modal-overlay" @click.self="revisio = null">
       <div class="modal" style="max-width:560px;">
         <div class="modal-header">
-          <h3 class="modal-title">🔎 {{ desglos.persona }} · {{ dataCurta(desglos.dia) }}</h3>
-          <button class="icon-btn" @click="desglos = null">✕</button>
+          <h3 class="modal-title">🔎 {{ getUserName(revisio.user_id) }} · {{ dataCurta(String(revisio.date).slice(0, 10)) }}</h3>
+          <button type="button" class="icon-btn" aria-label="Tancar" @click="revisio = null">✕</button>
         </div>
+        <template v-if="nombreAvisos(revisio)">
+          <ul class="wl-revisio-avisos">
+            <li v-for="a in avisos(revisio)" :key="a.text">
+              <span :class="'wl-avis-' + a.to">{{ a.text }}</span>
+              <small v-if="a.ajuda">{{ a.ajuda }}</small>
+            </li>
+            <li v-if="motiuExtra(revisio)">
+              <span class="wl-avis-groc">{{ etiqueta('noAuto', revisio.motiu_no_auto) }}</span>
+              <small>Per això no s'ha aprovat sol.</small>
+            </li>
+          </ul>
+        </template>
+        <p v-if="carregantDesglos" class="text-small text-muted">Carregant el compte de minuts…</p>
+        <template v-if="desglos">
+        <h4 class="wl-revisio-titol">D'on surten els minuts</h4>
         <p v-if="desglos.sense_horari" class="text-small text-muted">Aquell dia no té horari: es compara amb una jornada de 8 h.</p>
         <div class="table-container">
           <table class="wl-desglos">
@@ -397,6 +405,7 @@
             </tbody>
           </table>
         </div>
+        </template>
       </div>
     </div>
 
@@ -760,11 +769,23 @@ const marquesRatxa = ref({ ids: [], rangs: {} })
 const idsMarge = computed(() => new Set(marquesRatxa.value.ids))
 // D'on surten els minuts: l'horari del dia contra el que s'ha fitxat (el calcula el servidor).
 const desglos = ref(null)
-async function obreDesglos(log) {
+const revisio = ref(null)
+const carregantDesglos = ref(false)
+// El motiu de no haver-se aprovat sol, quan no és ja un dels avisos de la llista.
+const motiuExtra = (log) => log.status === 'pending' && !!log.end_time && !!log.motiu_no_auto && !extraPerDecidir(log) && !motiuRepetit(log)
+const nombreAvisos = (log) => avisos(log).length + (motiuExtra(log) ? 1 : 0)
+async function obreRevisio(log) {
+  revisio.value = log
+  desglos.value = null
+  if (!authStore.isStaff || !log.end_time) return
+  carregantDesglos.value = true
   try {
-    desglos.value = await api.get(`/v1/work-logs/${log.id}/desglos`)
+    const d = await api.get(`/v1/work-logs/${log.id}/desglos`)
+    if (revisio.value === log) desglos.value = d
   } catch (e) {
-    alert(e?.message || "No s'ha pogut carregar el desglossament.")
+    if (revisio.value === log) alert(e?.message || "No s'ha pogut carregar el desglossament.")
+  } finally {
+    if (revisio.value === log) carregantDesglos.value = false
   }
 }
 const fmtDurada = (min) => formatHM(Math.abs(min) / 60)
@@ -1211,10 +1232,6 @@ function openModify(_log) { /* To be implemented: edit form */ }
 function getUserName(id) { 
   return users.value.find(u => u.id === id)?.name || '—' 
 }
-// «Què cal revisar»: tres etiquetes i un «+N més» (el que cal mirar primer queda a dalt, la resta es desplega).
-const avisosOberts = ref([])
-const avisosVisibles = (log) => (avisosOberts.value.includes(log.id) ? avisos(log) : avisos(log).slice(0, 3))
-const canviaAvisos = (id) => { avisosOberts.value = avisosOberts.value.includes(id) ? avisosOberts.value.filter(x => x !== id) : [...avisosOberts.value, id] }
 function formatDate(d) { return new Date(d).toLocaleDateString(i18n.locale === 'ca' ? 'ca-ES' : 'es-ES', { weekday: 'short', day: 'numeric', month: 'short' }) }
 function formatTime(d) { return new Date(d).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) }
 function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-success': s === 'approved', 'badge-danger': s === 'rejected' } }
@@ -1271,14 +1288,20 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-auto-accions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .wl-auto-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: #E8F8F2; border: 1px solid #9fdcc8; color: #0A5C46; font-size: .86rem; }
 .wl-nota { font-size: .72rem; color: var(--color-text-muted, #6b7280); margin-top: 2px; }
-.wl-avisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 500; }
-.wl-avisos li::before { content: '•'; margin-right: 6px; }
 .wl-avis-groc { color: #b45309; }
 .wl-avis-vermell { color: #b91c1c; }
 .wl-avis-neutre { color: #475569; }
 .wl-ok { font-size: .78rem; color: #15803d; }
-.wl-motiu { font-size: .78rem; font-weight: 500; }
-.wl-cal-revisar { font-size: .74rem; font-weight: 700; margin-bottom: 3px; }
+.wl-revisar-boto { background: #FDF1CE; color: #7A4B00; border: 1px solid #F5C77E; border-radius: 999px; padding: 5px 12px; min-height: 32px; font-size: .76rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.wl-revisar-boto.resolt { background: #eef2f7; color: #4b5563; border-color: #d5dde8; }
+.wl-revisio-avisos { list-style: none; margin: 0 0 14px; padding: 0; }
+.wl-revisio-avisos li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 7px 0; }
+.wl-revisio-avisos li > span { padding: 3px 10px; border-radius: 8px; font-weight: 600; font-size: .85rem; }
+.wl-revisio-avisos small { color: var(--color-text-muted, #6b7280); }
+.wl-revisio-avisos li > span.wl-avis-groc { background: #FEF3C7; color: #92400E; }
+.wl-revisio-avisos li > span.wl-avis-vermell { background: #FDECEA; color: #A12A22; }
+.wl-revisio-avisos li > span.wl-avis-neutre { background: #EEF2F6; color: #475569; }
+.wl-revisio-titol { margin: 4px 0 8px; font-size: .9rem; }
 .wl-desglos-boto { display: block; background: none; border: 0; padding: 0; margin: 5px 0; font-size: .74rem; color: var(--color-primary); text-decoration: underline; cursor: pointer; text-align: left; }
 .wl-desglos th, .wl-desglos td { white-space: nowrap; }
 .wl-desglos-resum { margin: 14px 0 8px; font-weight: 600; }
@@ -1349,17 +1372,6 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .table-container tbody tr { transition: background var(--transition-fast, 150ms ease); }
 .table-container tbody tr:hover td { background: var(--color-bg-hover, #EDF2F7); }
 .wl-fila-zona:hover td { background: rgba(220, 38, 38, .11) !important; }
-.wl-avisos { flex-direction: row; flex-wrap: wrap; gap: 5px; }
-.wl-avisos li, .wl-motiu { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: .72rem; font-weight: 600; line-height: 1.35; background: #eef2f6; color: #475569; }
-.wl-motiu { margin-top: 5px; }
-.wl-motiu.wl-avis-groc { background: #FEF3C7; color: #92400E; }
-.wl-avisos li::before { content: none; }
-.wl-avisos li.wl-avis-groc { background: #FEF3C7; color: #92400E; }
-.wl-avisos li.wl-avis-vermell { background: #FDECEA; color: #A12A22; }
-.wl-avisos li.wl-avis-neutre { background: #EEF2F6; color: #475569; }
-.wl-avisos li.wl-avis-mes { background: transparent; padding: 0; }
-.wl-avis-mes button { border: 0; background: transparent; color: var(--color-primary, #1A3A5C); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; padding: 3px 4px; }
-.wl-cal-revisar { font-family: var(--font-heading); font-size: .66rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--color-text-secondary, #718096); }
 .wl-accions { min-width: 170px; }
 .wl-accions .btn-sm { padding: 5px 10px; font-size: .78rem; border-radius: 8px; }
 .wl-accions .btn-success { background: #E7F6EA; color: #1E6B34; border: 1px solid #BFE3C6; }
