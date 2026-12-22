@@ -828,6 +828,14 @@ Route::prefix('v1')->group(function () {
             Route::post('informes/{id}/signar', [\App\Http\Controllers\Api\RltReportController::class, 'sign']);
             Route::post('informes/{id}/lliurar', [\App\Http\Controllers\Api\RltReportController::class, 'deliver']);
         });
+        // ── Novetats (l'avís «BUM!»): tothom les llegeix; RRHH i admin les publiquen ──
+        Route::get('novetats', [\App\Http\Controllers\Api\NovetatController::class, 'index']);
+        Route::middleware('role:admin,hr')->group(function () {
+            Route::get('novetats/gestio', [\App\Http\Controllers\Api\NovetatController::class, 'gestio']);
+            Route::post('novetats', [\App\Http\Controllers\Api\NovetatController::class, 'store']);
+            Route::post('novetats/{novetat}/retira', [\App\Http\Controllers\Api\NovetatController::class, 'retira']);
+        });
+
     });
 });
 
