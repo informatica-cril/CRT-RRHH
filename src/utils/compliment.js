@@ -29,6 +29,9 @@ export const TIPUS = [
   { clau: 'extra', nom: 'Temps de més sense aprovar', curt: 'De més', fn: l => l.status === 'pending' && Number(l.extra_hours_unauthorized || 0) > 0 },
 ]
 
+// Per què no hi ha ubicació, segons la traça del fitxatge (ubicacio_causa). Els antics poden no tenir-la.
+export const CAUSES = { denegat: 'permís denegat', senyal: 'sense senyal o GPS apagat', '': 'causa no registrada' }
+
 export const percentatge = (part, total) => (total ? Math.round((part / total) * 100) : null)
 
 // Compten els fitxatges no rebutjats; la jornada d'avui encara oberta no, perquè no s'ha acabat.
@@ -38,7 +41,7 @@ export function resumCompliment(logs, avui) {
     if (l.status === 'rejected' || (!l.end_time && dia(l) >= avui)) continue
     let p = persones.get(l.user_id)
     if (!p) {
-      p = { id: l.user_id, nom: l.user?.name || `#${l.user_id}`, total: 0, malament: 0, tipus: {}, casos: [] }
+      p = { id: l.user_id, nom: l.user?.name || `#${l.user_id}`, total: 0, malament: 0, tipus: {}, causes: {}, casos: [] }
       persones.set(l.user_id, p)
     }
     p.total++
@@ -46,7 +49,9 @@ export function resumCompliment(logs, avui) {
     if (!falla.length) continue
     p.malament++
     for (const c of falla) p.tipus[c] = (p.tipus[c] || 0) + 1
-    p.casos.push({ id: l.id, dia: dia(l), falla })
+    const causa = l.ubicacio_causa || ''
+    if (falla.includes('ubicacio')) p.causes[causa] = (p.causes[causa] || 0) + 1
+    p.casos.push({ id: l.id, dia: dia(l), falla, causa })
   }
   return [...persones.values()]
 }

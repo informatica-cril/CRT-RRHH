@@ -59,7 +59,7 @@
           <ul v-if="obert === p.id" class="cf-casos">
             <li v-for="c in p.casos" :key="c.id">
               <router-link :to="`/work-logs/${c.id}/detail`">{{ dataCurta(c.dia) }}</router-link>
-              <span>{{ c.falla.map(curt).join(' · ') }}</span>
+              <span>{{ c.falla.map(f => curt(f, c.causa)).join(' · ') }}</span>
             </li>
           </ul>
         </div>
@@ -71,7 +71,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { db } from '../services/db'
-import { TIPUS, resumCompliment, percentatge } from '../utils/compliment'
+import { TIPUS, CAUSES, resumCompliment, percentatge } from '../utils/compliment'
 import { diaLocal } from '../utils/diaLocal'
 
 const avui = diaLocal(new Date().toISOString())
@@ -133,8 +133,10 @@ const files = computed(() => persones.value
 
 const pct = (n, t) => (n && percentatge(n, t) === 0 ? '<1%' : `${percentatge(n, t)}%`)
 const nivell = p => (p.malament / p.total >= 0.5 ? 'alt' : p.malament / p.total >= 0.2 ? 'mitja' : '')
-const curt = c => TIPUS.find(t => t.clau === c).curt
-const descriu = p => TIPUS.filter(t => p.tipus[t.clau]).map(t => `${t.curt} ${p.tipus[t.clau]}`).join(' · ')
+const curt = (c, causa) => TIPUS.find(t => t.clau === c).curt + (c === 'ubicacio' ? `: ${CAUSES[causa]}` : '')
+const causes = p => Object.entries(p.causes).map(([c, n]) => `${n} ${CAUSES[c]}`).join(', ')
+const descriu = p => TIPUS.filter(t => p.tipus[t.clau])
+  .map(t => `${t.curt} ${p.tipus[t.clau]}` + (t.clau === 'ubicacio' ? ` (${causes(p)})` : '')).join(' · ')
 const dataCurta = d => d.split('-').reverse().join('/')
 </script>
 
