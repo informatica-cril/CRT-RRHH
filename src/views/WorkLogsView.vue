@@ -231,10 +231,12 @@
                   </div>
               </td>
               <td>
-                <!-- A la taula només un botó: els motius i el compte de minuts s'obren en una finestra. -->
-                <button v-if="nombreAvisos(log)" type="button" class="wl-revisar-boto" :class="{ resolt: log.status !== 'pending' }" @click="obreRevisio(log)">
-                  {{ log.status === 'pending' ? '⚠ Cal revisar' : 'Avisos' }} ({{ nombreAvisos(log) }})
+                <!-- La fila diu què cal mirar; en clicar s'obre la finestra amb l'explicació i el compte de minuts. -->
+                <button v-if="nombreAvisos(log)" type="button" class="wl-avisos" :class="{ resolt: log.status !== 'pending' }"
+                  title="Veure l'explicació i els minuts" @click="obreRevisio(log)">
+                  <span v-for="x in etiquetesFila(log)" :key="x.text" class="wl-av" :class="x.to">{{ x.text }}</span>
                 </button>
+                <span v-else-if="log.status === 'pending' && !log.end_time" class="wl-av" :class="jornadaOberta(log).to">{{ jornadaOberta(log).text }}</span>
                 <template v-else>
                   <span v-if="!extraPerDecidir(log) && log.status === 'pending' && log.end_time && 'motiu_no_auto' in log && !log.motiu_no_auto" class="wl-ok" title="Compleix les condicions: s'aprova amb «Aprovar els correctes»">✓ Tot quadra</span>
                   <span v-else class="text-muted">—</span>
@@ -269,10 +271,6 @@
               <td>
                 <!-- Dues files: amunt consultar (Detall, Ratxa) i a sota decidir (Aprovar / Rebutjar), tots del mateix ample. -->
                 <div class="wl-accions">
-                  <div class="wl-accions-fila">
-                    <button class="btn btn-outline btn-sm" @click="viewDetail(log.id)" title="Veure com es divideix el fitxatge i el seu historial">🔍 Detall</button>
-                    <button v-if="authStore.canManageStaff && idsMarge.has(log.id)" class="btn btn-outline btn-sm" @click="obreRatxa(log)" title="Veure els dies de la ratxa de fitxatges fora d'horari">📅 Ratxa</button>
-                  </div>
                   <!-- Una sola decisió per fitxatge: amb temps de més, es tria aquí mateix si compta o no. -->
                   <template v-if="authStore.isStaff && log.status === 'pending' && extraPerDecidir(log)">
                     <div class="wl-accions-fila">
@@ -304,6 +302,10 @@
                   </div>
                   <div v-if="!authStore.isStaff && log.status === 'rejected'" class="wl-accions-fila">
                     <button class="btn btn-outline btn-sm" @click="openModify(log)">{{ t('modify_record') }}</button>
+                  </div>
+                  <div class="wl-enllacos">
+                    <button type="button" class="wl-enllac" @click="viewDetail(log.id)" title="Veure com es divideix el fitxatge i el seu historial">Detall</button>
+                    <button v-if="authStore.canManageStaff && idsMarge.has(log.id)" type="button" class="wl-enllac" @click="obreRatxa(log)" title="Veure els dies de la ratxa de fitxatges fora d'horari">Ratxa</button>
                   </div>
                 </div>
               </td>
@@ -515,6 +517,7 @@ import { db } from '../services/db'
 import api, { apiFetchRaw } from '../services/apiClient'
 import { i18n } from '../i18n'
 import { formatHM } from '../utils/formatHours'
+import { diaLocal } from '../utils/diaLocal'
 import { etiqueta } from '../utils/etiquetes'
 import { avisa } from '../utils/avisos'
 import { sortidaAltreDia } from '../utils/sortidaAltreDia'
@@ -758,6 +761,17 @@ const carregantDesglos = ref(false)
 // El motiu de no haver-se aprovat sol, quan no és ja un dels avisos de la llista.
 const motiuExtra = (log) => log.status === 'pending' && !!log.end_time && !!log.motiu_no_auto && !extraPerDecidir(log) && !motiuRepetit(log)
 const nombreAvisos = (log) => avisos(log).length + (motiuExtra(log) ? 1 : 0)
+const etiquetesFila = (log) => {
+  const e = avisos(log).map(({ text, to }) => ({ text, to }))
+  // Si la fila ja diu que és fora de zona, el motiu «… fora de zona» no es repeteix.
+  if (motiuExtra(log) && !(/fora de zona/.test(log.motiu_no_auto) && e.some((x) => /fora de (la seva )?zona/.test(x.text)))) e.push({ text: log.motiu_no_auto.charAt(0).toUpperCase() + log.motiu_no_auto.slice(1), to: 'neutre' })
+  if (!log.end_time && log.status === 'pending') e.unshift(jornadaOberta(log))
+  return e
+}
+// Sense hora de sortida: la jornada d'avui encara és oberta; la d'un dia passat se n'ha quedat sense.
+const jornadaOberta = (log) => String(log.date).slice(0, 10) < diaLocal(new Date().toISOString())
+  ? { text: 'Sense sortida', to: 'vermell' }
+  : { text: 'En curs', to: 'neutre' }
 async function obreRevisio(log) {
   revisio.value = log
   desglos.value = null
@@ -1363,6 +1377,24 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-accions .btn-danger { background: #FDECEA; color: #A12A22; border: 1px solid #F3C9C5; }
 .wl-accions .btn-danger:hover:not(:disabled) { background: #EF4444; color: #fff; border-color: #EF4444; }
 @media (prefers-reduced-motion: reduce) { .table-container tbody tr { transition: none; } }
+
+/* Llegibilitat: títol a dalt i controls a sota; columnes juntes perquè les accions hi càpiguen. */
+.page-header { flex-direction: column; align-items: stretch; }
+.page-header > div:first-child { flex: 0 0 auto; }
+.page-actions { justify-content: flex-start; max-width: none; }
+.card .table-container th, .card .table-container td { padding-left: 10px; padding-right: 10px; }
+.card .table-container th { letter-spacing: .04em; }
+.wl-c-nom { min-width: 130px; }
+.wl-c-dia { color: var(--color-text, #1A202C); }
+.wl-accions { min-width: 168px; }
+.wl-enllacos { display: flex; justify-content: center; gap: 14px; }
+.wl-enllac { background: none; border: 0; padding: 4px 6px; min-height: 28px; cursor: pointer; font-size: .76rem; color: var(--color-text-secondary, #4A5568); text-decoration: underline; }
+.wl-avisos { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.wl-av { display: inline-block; max-width: 250px; border-radius: 8px; padding: 3px 9px; font-size: .76rem; font-weight: 600; line-height: 1.35; border: 1px solid transparent; }
+.wl-av.vermell { background: #FDECEA; color: #8F231C; border-color: #F3C9C5; }
+.wl-av.groc { background: #FDF1CE; color: #6E4300; border-color: #F5D491; }
+.wl-av.neutre { background: #EEF2F7; color: #374151; border-color: #D5DDE8; }
+.wl-avisos.resolt .wl-av { background: #EEF2F7; color: #4B5563; border-color: #D5DDE8; }
 
 /* La capçalera passa a columna: sense això els 260px de base serien ALÇADA i deixaven un buit. */
 @media (max-width: 768px) { .page-header > div:first-child { flex: 0 0 auto; } }
