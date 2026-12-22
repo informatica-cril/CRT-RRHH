@@ -1476,13 +1476,6 @@ async function startWorkday() {
     const dies = pendentsSortida.value.map(j => String(j.date).slice(0, 10).split('-').reverse().join('/')).join(', ')
     if (!await confirma(`No vas fitxar la sortida del ${dies}. Pots declarar a quina hora vas acabar al requadre de dalt del Tauler.\n\nVols iniciar igualment la jornada d'avui?`)) return
   }
-  // Saldo de minuts: entrar uns minuts abans de l'horari els suma al saldo (amb tope); es diu abans de fitxar.
-  const pvEntrada = await previsioSaldo('entrada')
-  if (pvEntrada && pvEntrada.delta > 0) {
-    const cap = pvEntrada.aplicat < pvEntrada.delta
-      ? ` Ara mateix el teu saldo és ${fmtSaldo(pvEntrada.saldo)} i només n'hi caben ${pvEntrada.aplicat}: la resta no compta.` : ''
-    if (!await confirma(`Estàs fitxant ${pvEntrada.delta} min abans de la teva hora d'entrada. Aquests minuts entraran al teu saldo de minuts (màxim ±${pvEntrada.tope} min).${cap}\n\nVols iniciar la jornada igualment?`)) return
-  }
   // Check if scheduled hours already done today
   const scheduledHours = await getScheduledHours()
   if (scheduledHours) {

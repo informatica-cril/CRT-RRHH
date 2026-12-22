@@ -5,7 +5,7 @@
       <div class="modal-header">
         <button type="button" class="icon-btn jte-x" aria-label="Tancar" :disabled="enviant" @click="tanca">✕</button>
         <div>
-          <h3 id="jte-titol" class="modal-title">Has fet {{ minutsText(actual.minuts) }} fora del teu horari</h3>
+          <h3 id="jte-titol" class="modal-title">Has fet {{ minutsText(actual.minuts) }} més del teu horari</h3>
           <div class="text-small text-muted">{{ dataText(actual.work_log) }}<span v-if="pendents.length > 1"> · en tens {{ pendents.length }} per justificar</span></div>
         </div>
       </div>
