@@ -13,10 +13,8 @@ class NovetatController extends Controller
     /** Novetats vigents que corresponen a qui pregunta. */
     public function index(Request $request)
     {
-        $meu = $request->user()->role === 'worker' ? 'treballador' : 'gestio';
-
         return Novetat::whereNull('retirada_at')
-            ->whereIn('per', ['tothom', $meu])
+            ->whereIn('per', Novetat::perA($request->user()))
             ->orderByDesc('id')
             ->limit(30)
             ->get(['id', 'per', 'text', 'created_at']);
