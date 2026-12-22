@@ -80,41 +80,64 @@ class TempsExtraTest extends TestCase
         $this->assertNull($j->enviada_at);
     }
 
-    public function test_es_sumen_les_dues_puntes_i_tambe_si_ha_entrat_tard(): void
+    public function test_es_compta_el_total_de_la_jornada(): void
     {
+        // El que es fa de més per un costat es compensa amb el que falta per l'altre.
+        $this->assertNull($this->justificacio($this->tanca($this->usuari(), '07:40:00', '15:45:00')));
+        $this->assertNull($this->justificacio($this->tanca($this->usuari(), '08:30:00', '16:30:00')));
+        // Abans d'entrar també compta, sol o sumat al de després.
+        $this->assertSame(60, $this->justificacio($this->tanca($this->usuari(), '07:00:00', '16:00:00'))->minuts);
         $j = $this->justificacio($this->tanca($this->usuari(), '07:50:00', '16:10:00'));
         $this->assertSame([20, 10, 10], [$j->minuts, $j->minuts_abans, $j->minuts_despres]);
-
-        $tard = $this->justificacio($this->tanca($this->usuari(), '08:30:00', '16:30:00'));
-        $this->assertSame([30, 0, 30], [$tard->minuts, $tard->minuts_abans, $tard->minuts_despres]);
     }
 
-    public function test_sense_horari_compta_tot_i_la_pausa_d_un_horari_partit_tambe(): void
+    public function test_amb_el_motiu_demanat_els_minuts_no_es_descarten_sols(): void
+    {
+        AprovacioAutomaticaSetting::getSettings()->update(['enabled' => true, 'marge_minuts' => 20]);
+        $u = $this->usuari();
+        $log = $this->tanca($u, '08:00:00', '16:17:00');
+
+        $this->assertNotNull($this->justificacio($log));
+        $this->assertSame('pending', $log->status);
+        $this->assertNull($log->motiu_denegacio);
+        Sanctum::actingAs($u);
+        $this->assertCount(1, $this->getJson('/api/v1/temps-extra/pendents')->json());
+    }
+
+    public function test_sense_horari_o_amb_la_pausa_d_un_horari_partit_no_es_demana(): void
     {
         $u = $this->usuari();
         QuadrantDia::create(['user_id' => $u->id, 'dia' => self::DIA, 'trams' => [], 'lliure' => true]);
-        $j = $this->justificacio($this->tanca($u, '09:00:00', '10:00:00'));
-        $this->assertTrue($j->sense_horari);
-        $this->assertSame(60, $j->minuts);
+        $this->assertNull($this->justificacio($this->tanca($u, '09:00:00', '10:00:00')));
 
         HorariDia::oblida();
         $p = $this->usuari();
         QuadrantDia::create(['user_id' => $p->id, 'dia' => self::DIA,
             'trams' => [['start' => '08:00', 'end' => '12:00'], ['start' => '13:00', 'end' => '16:00']], 'lliure' => false]);
-        $this->assertSame(60, $this->justificacio($this->tanca($p, '08:00:00', '16:00:00'))->minuts);
+        $this->assertNull($this->justificacio($this->tanca($p, '08:00:00', '16:00:00')));
     }
 
-    public function test_un_festiu_no_te_horari_excepte_si_el_quadrant_hi_posa_torn(): void
+    public function test_en_un_festiu_no_hi_ha_hora_final_excepte_si_el_quadrant_hi_posa_torn(): void
     {
         Holiday::create(['date' => self::DIA, 'name' => 'Festa de prova', 'type' => 'local', 'year' => 2026]);
-        $j = $this->justificacio($this->tanca($this->usuari(), '08:00:00', '10:00:00'));
-        $this->assertTrue($j->sense_horari);
-        $this->assertSame(120, $j->minuts);
+        $this->assertNull($this->justificacio($this->tanca($this->usuari(), '08:00:00', '10:00:00')));
 
         HorariDia::oblida();
         $ambTorn = $this->usuari();
         QuadrantDia::create(['user_id' => $ambTorn->id, 'dia' => self::DIA, 'trams' => [['start' => '08:00', 'end' => '10:00']], 'lliure' => false]);
-        $this->assertNull($this->justificacio($this->tanca($ambTorn, '08:00:00', '10:00:00')));
+        $this->assertSame(30, $this->justificacio($this->tanca($ambTorn, '08:00:00', '10:30:00'))->minuts);
+    }
+
+    public function test_una_peticio_antiga_per_temps_d_abans_d_entrar_ja_no_surt(): void
+    {
+        $u = $this->usuari();
+        $j = $this->justificacio($this->tanca($u, '08:00:00', '16:30:00'));
+        Sanctum::actingAs($u);
+        $this->assertCount(1, $this->getJson('/api/v1/temps-extra/pendents')->json());
+        $j->forceFill(['minuts' => 60, 'minuts_abans' => 60, 'minuts_despres' => 0, 'created_at' => '2026-11-01 10:00:00'])->save();
+        $this->assertCount(0, $this->getJson('/api/v1/temps-extra/pendents')->json());
+        $j->update(['minuts_despres' => 30, 'sense_horari' => true]);
+        $this->assertCount(0, $this->getJson('/api/v1/temps-extra/pendents')->json());
     }
 
     public function test_si_tanca_sense_explicar_queda_el_missatge_automatic_i_no_torna_a_sortir(): void
@@ -135,9 +158,9 @@ class TempsExtraTest extends TestCase
         $this->assertNull($this->justificacio($this->tanca($this->usuari(), '08:00:00', '17:00:00', $this->usuari('hr'))));
     }
 
-    public function test_amb_justificacio_pendent_no_s_aprova_sol_encara_que_cada_punta_sigui_dins_del_marge(): void
+    public function test_amb_massa_temps_fora_d_horari_no_s_aprova_sol_encara_que_cada_punta_sigui_dins_del_marge(): void
     {
-        AprovacioAutomaticaSetting::getSettings()->update(['enabled' => true, 'marge_minuts' => 15]);
+        AprovacioAutomaticaSetting::getSettings()->update(['enabled' => true, 'marge_minuts' => 20]);
 
         $this->assertSame('approved', $this->tanca($this->usuari(), '07:55:00', '16:05:00')->status);
         $this->assertSame('pending', $this->tanca($this->usuari(), '07:50:00', '16:10:00')->status);

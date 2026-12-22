@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * compten, que és el que RRHH acabava fent un per un (RRHH, 07-12-2026). El fitxatge real no es toca i
  * queda traçat; RRHH ho pot desfer aprovant aquell tram des del detall.
  *
- * No s'aplica si la persona ha explicat per què s'ha quedat, si hi ha una petició d'hores d'aquell dia
+ * No s'aplica si s'ha demanat el motiu del temps de més (TempsExtra), si hi ha una petició d'hores d'aquell dia
  * o si ja té hores autoritzades: llavors decideix RRHH, com sempre.
  */
 final class MinutsDinsMarge
@@ -32,7 +32,8 @@ final class MinutsDinsMarge
         if ($log->status !== 'pending' || ! $log->getRawOriginal('end_time')) return false;
         if ($minuts <= 0 || $hores * 60 > $marge + 0.5) return false;
         if ($log->authorized_extra_code || (float) $log->extra_hours_authorized > 0) return false;
-        if ($log->justificacioExtra()->where('automatica', false)->exists()) return false;
+        // Si se n'ha demanat el motiu (més de 15 min), ho decideix RRHH encara que no s'hagi respost.
+        if ($log->justificacioExtra()->exists()) return false;
         $dia = substr((string) $log->getRawOriginal('date'), 0, 10);
         if (OvertimeRequest::where('user_id', $log->user_id)->where('status', 'pending')
             ->whereDate('period_from', '<=', $dia)->whereDate('period_to', '>=', $dia)->exists()) {

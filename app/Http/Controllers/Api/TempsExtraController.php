@@ -18,7 +18,9 @@ class TempsExtraController extends Controller
     {
         return response()->json(TempsExtraJustificacio::with('workLog:id,date,start_time,end_time,status')
             ->where('user_id', $request->user()->id)->whereNull('enviada_at')
-            ->where('sense_horari', false)->where('minuts_despres', '>', \App\Services\TempsExtra::MARGE_MIN)
+            ->where('sense_horari', false)->where('minuts', '>', \App\Services\TempsExtra::MARGE_JUSTIFICACIO)
+            ->where(fn ($q) => $q->where('minuts_despres', '>', \App\Services\TempsExtra::MARGE_JUSTIFICACIO)
+                ->orWhere('created_at', '>=', \App\Services\TempsExtra::TOTAL_DES_DE))
             ->where('created_at', '>=', now()->subDays(60))
             ->whereHas('workLog', fn ($q) => $q->whereNotNull('end_time')->where('status', '!=', 'rejected'))
             ->orderBy('id')->get());
