@@ -1,0 +1,1 @@
+var e=[[``,`Ambulatòria i Domiciliària`],[`amb`,`Ambulatòria`],[`domi`,`Domiciliària`]],t={amb:[`AMBULATORIA`,`DOMICILIARIA_AMBULATORIA`],domi:[`DOMICILIARIA`,`DOMICILIARIA_VALLES`,`DOMICILIARIA_AMBULATORIA`]},n=(e,n)=>!n||t[n].includes(e);export{n,e as t};
