@@ -36,6 +36,12 @@
         </router-link>
       </li>
       <li v-if="authStore.isAdmin || authStore.isHr">
+        <router-link to="/control-fitxatges" :class="{ active: $route.name === 'control-fitxatges' }">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Control de fitxatges</span>
+        </router-link>
+      </li>
+      <li v-if="authStore.isAdmin || authStore.isHr">
         <router-link to="/novetats" :class="{ active: $route.name === 'novetats' }">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11v3a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1z"/><path d="M19 9a4 4 0 0 1 0 6"/></svg>
           <span>Publicar novetats</span>

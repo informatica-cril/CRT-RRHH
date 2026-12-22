@@ -801,6 +801,7 @@ const seccionsMenu = computed(() => {
       ...e('Canvis de zona o horari', 'Propostes de la domiciliària per acceptar o rebutjar', '/canvis', '🔁', a.isAdmin || a.isHr),
       ...e('Incidències', 'Els problemes que explica la plantilla', '/incidencies', '🛎️', a.isAdmin || a.isHr),
       ...e('Publicar novetats', "L'avís «BUM!» per a la plantilla", '/novetats', '💥', a.isAdmin || a.isHr),
+      ...e('Control de fitxatges', 'Percentatges i persones amb incidències', '/control-fitxatges', '📊', a.isAdmin || a.isHr),
       ...e('Missatges', 'El xat: escriure a una persona o a un grup', '/worker/chat', '💬', a.isAdmin),
     ] },
     { titol: 'Temps de treball', entrades: [

@@ -393,6 +393,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, nomesGestio: true }
   },
   {
+    path: '/control-fitxatges',
+    name: 'control-fitxatges',
+    component: () => import('../views/ControlFitxatgesView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, nomesGestio: true }
+  },
+  {
     path: '/worker/compliance',
     name: 'worker-compliance',
     component: () => import('../views/WorkerComplianceView.vue'),

@@ -508,6 +508,7 @@ import { MOTIUS_TEMPS_EXTRA } from '../utils/etiquetes'
 import { confirma, demana } from '../utils/dialegs'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { zonaDesconeguda, esForaZona } from '../utils/compliment'
 import { useAuthStore } from '../stores/auth'
 import { useWorkLogStore } from '../stores/workLog'
 import { db } from '../services/db'
@@ -607,23 +608,6 @@ const diaDe = l => String(l.date).slice(0, 10)
 function avui() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-// Fitxat sense GPS: no hi ha cap marca que digui «fora» i l'entrada no té veredicte. No es pot saber si era a
-// la zona: no és «fora de zona» (EIPD: mai en contra per falta de dada). Es revisa igual, però com a «sense ubicació».
-function zonaDesconeguda(l) {
-  const algunFora = [l.location_match, l.start_location_match, l.end_location_match, l.break_start_location_match, l.break_end_location_match]
-    .some(v => v === false || v === 0)
-  return !algunFora && (l.start_location_match === null || l.start_location_match === undefined)
-}
-
-function esForaZona(l) {
-  if (zonaDesconeguda(l)) return false
-  return l.hour_status === 'out_of_area'
-    || l.location_match === false
-    || l.start_location_match === false
-    || l.end_location_match === false
-    || Number(l.hours_out_of_area || 0) > 0
 }
 
 function distanciaTxt(l) {

@@ -37,6 +37,7 @@ const GESTIO = [
   { nom: 'Origen dels fitxatges', ruta: '/origen-fitxatges', icona: '🧭', claus: 'origen desde donde fichan dispositivo centro ip registro', pot: a => a.isAdmin || a.isHr },
   { nom: 'Canvis de zona o horari', ruta: '/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuestas domiciliaria', pot: a => a.isAdmin || a.isHr },
   { nom: 'Publicar novetats', ruta: '/novetats', icona: '💥', claus: 'novedades avisos noticias bum anunci', pot: a => a.isAdmin || a.isHr },
+  { nom: 'Control de fitxatges', ruta: '/control-fitxatges', icona: '📊', claus: 'control compliment percentatges retards incidencies porcentajes cumplimiento tard', pot: a => a.canManageStaff },
   { nom: 'Supervisió del xat', ruta: '/chat-admin', icona: '💬', claus: 'chat missatges supervision', pot: a => a.isAdmin },
   { nom: 'Biblioteca', ruta: '/biblioteca', icona: '📚', claus: 'protocols formacions documents', pot: a => a.isStaff },
   { nom: 'Previst i real', ruta: '/conteig-jornada', icona: '🧮', claus: 'conteig jornada previsto real', pot: a => a.canManageStaff },

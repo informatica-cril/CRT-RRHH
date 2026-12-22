@@ -39,6 +39,7 @@ export const GUIA = {
   '/origen-fitxatges': "Des d'on i amb quin dispositiu fitxa cada persona.",
   '/canvis': "Canvis de zona o d'horari proposats per la domiciliària. Si s'accepten, es canvien sols.",
   '/incidencies': "El que envien els treballadors des de l'app. Respon aquí mateix.",
+  '/control-fitxatges': 'Percentatge de fitxatges sense incidències i llista de persones amb retards, sortides sense fitxar o fitxatges fora de zona.',
   '/novetats': "Publica un avís que surt una vegada a cada persona. Escriu una línia per punt, tria qui l'ha de veure (tothom, domiciliària, ambulatòria, gestió…) i prem «Publicar». Amb «Retirar» deixa de sortir.",
   '/chat-admin': "Els avisos del xat de l'empresa i les paraules que fan saltar una alerta.",
   '/settings': "La teva contrasenya i les preferències.",
