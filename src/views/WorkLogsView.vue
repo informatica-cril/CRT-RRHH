@@ -171,7 +171,7 @@
 
     <div class="card">
       <div class="table-container">
-        <table>
+        <table class="wl-taula">
           <thead>
             <tr>
               <th v-if="ambCaselles" class="wl-check">
@@ -1367,4 +1367,22 @@ function statusBadge(s) { return { 'badge-pending': s === 'pending', 'badge-succ
 .wl-accions .btn-danger { background: #FDECEA; color: #A12A22; border: 1px solid #F3C9C5; }
 .wl-accions .btn-danger:hover:not(:disabled) { background: #EF4444; color: #fff; border-color: #EF4444; }
 @media (prefers-reduced-motion: reduce) { .table-container tbody tr { transition: none; } }
+
+/* La capçalera passa a columna: sense això els 260px de base serien ALÇADA i deixaven un buit. */
+@media (max-width: 768px) { .page-header > div:first-child { flex: 0 0 auto; } }
+
+/* Mòbil: cada fitxatge és una fitxa, amb les dades i els botons a la vista sense lliscar de costat.
+   La capçalera queda com una fila de botons per ordenar i seleccionar-ho tot. */
+@media (max-width: 600px) {
+  .wl-taula, .wl-taula thead, .wl-taula tbody { display: block; }
+  table.wl-taula { min-width: 0; }
+  .wl-taula thead tr { display: flex; flex-wrap: wrap; align-items: center; }
+  .wl-taula thead th { display: block; padding: 8px 6px; border: 0; }
+  .wl-taula tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px; border-top: 1px solid var(--color-border-light, #eef2f7); }
+  .wl-taula tbody td { display: block; flex-basis: 100%; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .wl-taula tbody td.wl-check { flex: 0 0 auto; }
+  .wl-taula tbody td.wl-c-nom { flex: 1 1 calc(100% - 50px); }
+  .wl-taula tbody td.wl-c-dia, .wl-taula tbody td.wl-c-hora { flex: 0 0 auto; }
+  .wl-taula .wl-accions { min-width: 0; }
+}
 </style>

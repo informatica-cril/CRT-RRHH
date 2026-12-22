@@ -35,7 +35,7 @@
     </div>
 
     <!-- Tabs -->
-    <div style="display:flex;gap:4px;margin-bottom:20px;">
+    <div style="display:flex;gap:4px;margin-bottom:20px;flex-wrap:wrap;">
       <button v-for="tab in ['alerts','geo','conversations','search']" :key="tab" class="btn" 
         :class="activeTab === tab ? 'btn-primary' : 'btn-outline'" @click="activeTab = tab" style="text-transform:capitalize;">
         {{ tab === 'alerts' ? '🚨 Alertes' : tab === 'geo' ? '📍 Geo-Zona' : tab === 'conversations' ? '💬 Converses' : '🔍 Cerca forense' }}

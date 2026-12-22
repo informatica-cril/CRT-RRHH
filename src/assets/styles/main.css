@@ -590,7 +590,9 @@ a:hover { color: var(--color-primary); }
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box;
-    overflow: hidden; /* Prevent child overflow from pushing card */
+    /* El contingut ample (taules) no empeny la targeta, però s'hi pot lliscar: amb «hidden» les
+       columnes de la dreta quedaven inaccessibles al mòbil. */
+    overflow: auto;
   }
 
   .table-responsive {

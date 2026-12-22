@@ -85,6 +85,7 @@
             <span>{{ authStore.userEmail }}</span>
           </div>
           <router-link :to="authStore.isWorker ? '/worker/settings' : '/settings'" class="usuari-op" @click="usuariObert = false">⚙️ Configuració</router-link>
+          <router-link to="/ajuda" class="usuari-op" @click="usuariObert = false">❓ Ajuda</router-link>
           <router-link to="/privacy" class="usuari-op" @click="usuariObert = false">🔐 Privadesa</router-link>
           <button type="button" class="usuari-op usuari-sortir" @click="tancaSessio">🚪 Tancar sessió</button>
         </div>

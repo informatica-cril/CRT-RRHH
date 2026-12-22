@@ -781,7 +781,17 @@ onMounted(async () => {
   }
 })
 
-// Menú de gestió del mòbil. Les condicions de rol són les del menú lateral (Sidebar.vue).
+// Entrades del menú que depenen de la persona, no del rol (com al menú lateral).
+const esRepresentant = ref(false)
+const teApps = ref(false)
+onMounted(() => {
+  if (activeTab.value !== 'menu') return
+  api.get('/v1/comite/me').then(r => { esRepresentant.value = !!r?.membre }).catch(() => {})
+  api.get('/v1/portal/apps').then(r => { teApps.value = (r?.apps || []).length > 0 }).catch(() => {})
+})
+
+// Menú de gestió del mòbil. Les condicions de rol són les del menú lateral (Sidebar.vue):
+// en mòbil i tauleta no hi ha menú lateral, així que aquí hi ha de ser TOT.
 const seccionsMenu = computed(() => {
   const a = authStore
   const e = (nom, ajuda, to, icona, pot = true) => (pot ? [{ nom, ajuda, to, icona }] : [])
@@ -801,6 +811,8 @@ const seccionsMenu = computed(() => {
       ...e('Excedències', 'Temporades sense treballar', '/excedencies', '⏳'),
       ...e('Hores de més', 'Autoritzar les hores de més i les peticions', '/auth-codes', '⏱'),
       ...e('Disponibilitat', 'Qui pot treballar cada dia', '/disponibilitat', '📆', a.canManageStaff),
+      ...e('Previst i real', 'Hores previstes, fetes i computables', '/conteig-jornada', '🧮', a.canManageStaff),
+      ...e('Quadrant', "L'horari de cada persona dia a dia", '/quadrant', '🗓️', a.canManageStaff),
     ] },
     { titol: 'Persones', entrades: [
       ...e('Treballadors', 'La fitxa de cada persona', '/employees', '👥', a.canManageStaff),
@@ -808,18 +820,39 @@ const seccionsMenu = computed(() => {
       ...e('Documents', 'Envia documents i mira qui els ha signat', '/documents', '📄', a.isAdmin),
       ...e('Biblioteca', 'Protocols i guies per a tothom', '/biblioteca', '📚', a.isStaff),
     ] },
+    { titol: 'Representació dels treballadors', entrades: [
+      ...e("Comitè d'empresa", 'Representants i crèdit horari', '/comite', '🤝', a.canManageStaff),
+      ...e('Les meves hores de comitè', 'Les hores que fas com a representant', '/worker/comite', '🕐', esRepresentant.value),
+      ...e('Representació legal', 'Informes per a la representació', '/rlt', '🏛️', a.canManageStaff),
+    ] },
+    { titol: 'Expedients i compliment', entrades: [
+      ...e('Evidències', "Proves d'un expedient", '/expedient', '🗂️', a.canManageStaff),
+      ...e('Procediments', 'Expedients disciplinaris', '/disciplinary', '⚖️', a.canManageStaff),
+      ...e('Conciliació', 'Identitats i dades de domiciliària', '/conciliacio', '🔗', a.canManageStaff),
+      ...e('Rendiment', 'Indicadors de la feina', '/rendiment', '📈', a.canManageStaff),
+      ...e('Compliment', 'Polítiques i acusaments de lectura', '/compliance', '✅', a.canManageStaff),
+      ...e('Comunicació certificada', 'Enviaments amb prova de recepció', '/comunicacio-certificada', '✉️', a.canManageStaff),
+    ] },
     { titol: 'Informes i control', entrades: [
       ...e('Informes', 'Llistats per persona i període', '/reports', '📊'),
       ...e('Auditoria', 'Qui ha fet què i quan', '/audit', '🧾', a.isAdmin),
+      ...e('Integritat', 'Segells diaris del registre', '/integrity', '🔏', a.canManageStaff && !a.isHr),
       ...e('Supervisió del xat', "Avisos del xat de l'empresa", '/chat-admin', '💬', a.isAdmin),
+      ...e('Propostes de millora', 'Idees per millorar', '/millores', '💡', a.canManageStaff),
     ] },
     { titol: 'Configuració', entrades: [
       ...e('Tipus de permisos', 'Quins permisos hi ha i quants dies donen', '/permisos-config', '⚙️', a.canManageStaff),
+      ...e("Plantilles d'horari", 'Ordenar i netejar les plantilles', '/plantilles-horari', '🧹', a.canManageStaff),
       ...e('Pausa obligatòria', "Quan i quanta estona s'ha de parar", '/break-settings', '☕', a.canManageStaff),
+      ...e('Segon factor', 'Qui ha de confirmar amb un codi', '/seguretat/segon-factor', '🔐', a.isAdmin),
+      ...e('Accessos a apps', 'Qui pot entrar a cada aplicació', '/portal/accessos', '🧩', a.canManageStaff),
       ...e('Correu electrònic', "Des de quin correu envia avisos l'app", '/mail-settings', '✉️', a.isAdmin),
     ] },
     { titol: 'El meu compte', entrades: [
+      ...e('Les meves apps', "Les altres aplicacions de l'empresa", '/portal', '📱', teApps.value),
       ...e('Configuració', 'La teva contrasenya i preferències', '/settings', '👤'),
+      ...e('Privadesa', 'Com es tracten les dades', '/privacy', '🔒'),
+      ...e('Ajuda', 'Per a què serveix cada apartat', '/ajuda', '❓'),
       { nom: 'Tancar sessió', ajuda: "Surt de l'app en aquest aparell", icona: '🚪', accio: handleLogout, perill: true },
     ] },
   ]

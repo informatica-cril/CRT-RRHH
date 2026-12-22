@@ -331,7 +331,19 @@ onMounted(carrega)
 .incs-tauler-cos { flex: 1; overflow: auto; padding: 14px 20px; }
 .incs-fila-estat { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .incs-tauler .incs-accions { padding: 12px 20px; border-top: 1px solid var(--color-border-light, #eef2f7); margin: 0; }
-@media (max-width: 900px) { .incs-taula th:nth-child(4), .incs-taula td:nth-child(4), .incs-taula th:nth-child(5), .incs-taula td:nth-child(5) { display: none; } }
+/* Mòbil i tauleta vertical: cada incidència és una fitxa. No s'amaga cap dada (abans no es veien
+   l'assumpte ni el tipus) i l'assumpte va a dalt. */
+@media (max-width: 900px) {
+  .incs-taula table, .incs-taula thead, .incs-taula tbody { display: block; }
+  .incs-taula table { min-width: 0; }
+  .incs-taula thead tr { display: flex; }
+  .incs-taula thead th { display: none; }
+  .incs-taula thead th.incs-chk { display: block; flex: 1; }
+  .incs-taula tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border-top: 1px solid var(--color-border-light, #eef2f7); }
+  .incs-taula tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .incs-taula tbody td:nth-child(4) { order: -1; flex-basis: 100%; overflow-wrap: anywhere; }
+  .incs-taula tbody td:last-child { margin-left: auto; }
+}
 .incs-item { padding: 16px 18px; border-left: 4px solid #d97706; }
 .incs-item.resolta { border-left-color: var(--color-success, #16a34a); opacity: 0.85; background: var(--color-bg-card); color: inherit; }
 .incs-cap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }

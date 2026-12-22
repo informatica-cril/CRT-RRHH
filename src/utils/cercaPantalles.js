@@ -37,6 +37,9 @@ const GESTIO = [
   { nom: 'Origen dels fitxatges', ruta: '/origen-fitxatges', icona: '🧭', claus: 'origen desde donde fichan dispositivo centro ip registro', pot: a => a.isAdmin || a.isHr },
   { nom: 'Canvis de zona o horari', ruta: '/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuestas domiciliaria', pot: a => a.isAdmin || a.isHr },
   { nom: 'Supervisió del xat', ruta: '/chat-admin', icona: '💬', claus: 'chat missatges supervision', pot: a => a.isAdmin },
+  { nom: 'Biblioteca', ruta: '/biblioteca', icona: '📚', claus: 'protocols formacions documents', pot: a => a.isStaff },
+  { nom: 'Previst i real', ruta: '/conteig-jornada', icona: '🧮', claus: 'conteig jornada previsto real', pot: a => a.canManageStaff },
+  { nom: 'Ajuda', ruta: '/ajuda', icona: '❓', claus: 'ayuda guia novetats novedades' },
   { nom: 'Configuració', ruta: '/settings', icona: '⚙️', claus: 'ajustos configuracion contrasenya' },
   { nom: 'Privadesa', ruta: '/privacy', icona: '🔒', claus: 'privacidad rgpd dades' },
 ]
@@ -52,19 +55,23 @@ const TREBALLADOR = [
   { nom: 'Les meves nòmines', ruta: '/worker/payrolls', icona: '💶', claus: 'nominas sou sueldo' },
   { nom: 'Missatges', ruta: '/worker/chat', icona: '💬', claus: 'chat missatges mensajes' },
   { nom: 'El meu rendiment', ruta: '/worker/rendiment', icona: '📈', claus: 'rendimiento' },
-  { nom: 'Canvi de zona o horari', ruta: '/worker/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuesta codi postal' },
+  { nom: 'Canvi de zona o horari', ruta: '/worker/canvis', icona: '🔁', claus: 'canviar zona horari cambio propuesta codi postal', pot: a => String(a.user?.work_type || '').startsWith('DOMICILIARIA') },
   { nom: 'Tinc un problema', ruta: '/worker/incidencia', icona: '🛎️', claus: 'incidencia problema error ajuda queixa' },
   { nom: 'Normes i informació', ruta: '/worker/compliance', icona: '✅', claus: 'politicas informacion' },
+  { nom: "Biblioteca de l'empresa", ruta: '/worker/biblioteca', icona: '📚', claus: 'protocols formacions biblioteca' },
+  { nom: 'Ajuda', ruta: '/ajuda', icona: '❓', claus: 'ayuda guia novetats novedades' },
   { nom: 'Configuració', ruta: '/worker/settings', icona: '⚙️', claus: 'ajustos configuracion contrasenya' },
   { nom: 'Privadesa', ruta: '/privacy', icona: '🔒', claus: 'privacidad rgpd dades' },
 ]
 
 export const normCerca = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
+/** Totes les pantalles que el rol pot obrir. */
+export const pantallesDe = (auth) => (auth.isWorker ? TREBALLADOR : GESTIO).filter(p => !p.pot || p.pot(auth))
+
 /** Pantalles que el rol pot obrir i que coincideixen amb el text. */
 export function cercaPantalles(text, auth) {
   const q = normCerca(text.trim())
   if (!q) return []
-  const llista = auth.isWorker ? TREBALLADOR : GESTIO.filter(p => !p.pot || p.pot(auth))
-  return llista.filter(p => normCerca(p.nom + ' ' + p.claus).includes(q)).slice(0, 6)
+  return pantallesDe(auth).filter(p => normCerca(p.nom + ' ' + p.claus).includes(q)).slice(0, 6)
 }

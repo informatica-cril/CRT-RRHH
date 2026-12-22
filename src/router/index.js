@@ -241,6 +241,13 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true }
   },
   {
+    // Guia dels apartats i historial de novetats: per a tothom.
+    path: '/ajuda',
+    name: 'ajuda',
+    component: () => import('../views/AjudaView.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/privacy',
     name: 'privacy',
     component: () => import('../views/PrivacyView.vue'),

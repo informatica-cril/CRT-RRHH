@@ -1316,6 +1316,8 @@ const ICONES = {
   canvi: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   engranatge: '<circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   sortir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  telefon: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  ordinador: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
 }
 const entrada = (nom, ajuda, to, icona, color, extra = {}) => ({ nom, ajuda, to, icona: ICONES[icona], color, fons: color + '1a', ...extra })
 const seccionsMenu = computed(() => [
@@ -1336,7 +1338,9 @@ const seccionsMenu = computed(() => [
     entrada("Biblioteca de l'empresa", 'Protocols, guies i formacions', '/worker/biblioteca', 'llibre', '#00806C'),
   ] },
   { titol: 'Ajuda', entrades: [
+    entrada('Ajuda', 'Guia dels apartats i novetats', '/ajuda', 'llibre', '#1d5fbf'),
     entrada('Tinc un problema', "Explica a RRHH què passa (un fitxatge malament, un dubte…)", '/worker/incidencia', 'avis', '#d97706'),
+    ...(authStore.esInformatica ? [entrada("Incidències d'Informàtica", "Les incidències que has d'atendre", '/incidencies', 'ordinador', '#6b7280')] : []),
     entrada('Normes i informació', "Les normes de l'empresa que has de conèixer", '/worker/compliance', 'escut', '#b8860b'),
   ] },
   { titol: 'Més', entrades: [

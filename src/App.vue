@@ -5,6 +5,7 @@
     <!-- Notificacions de l'app (alertes, respostes d'incidències…): targetes que es queden fins que es resol la causa -->
     <NotificacionsApp v-if="isAuthenticated && !isLoginRoute" />
     <DialegApp />
+    <NovetatsApp v-if="isAuthenticated && !isLoginRoute && !showPrivacyBanner && !needsGeoConsent && !needsOnboarding && !urgentDoc" />
     <!-- Global Navigation Blocker / Loader -->
     <!-- Barra fina a dalt mentre es canvia de pantalla; la targeta només si triga -->
     <div v-if="isNavigating" class="nav-progress"><span></span></div>
@@ -58,7 +59,8 @@
          poder llegir ni contestar una notificació disciplinària (art. 55.1 ET).
          Ara bloqueja el fitxatge, que és el que depèn de la ubicació, i no la resta. -->
     <div v-if="!needsGeoConsent && nativeGeoDenied && isAuthenticated && potFitxar && !geoAvisTancat && !canviObligatori"
-         style="position:fixed;left:0;right:0;bottom:0;z-index:9000;background:var(--color-card-bg,#fff);
+         class="avis-ubicacio"
+         style="position:fixed;left:0;right:0;z-index:9000;background:var(--color-card-bg,#fff);
                 border-top:3px solid var(--color-danger,#b42318);box-shadow:0 -8px 30px rgba(0,0,0,.15);padding:14px 18px;">
       <div style="max-width:900px;margin:0 auto;display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;">
         <div style="font-size:1.6rem;line-height:1;">📍</div>
@@ -135,6 +137,7 @@
 import AvisosApp from './components/AvisosApp.vue'
 import NotificacionsApp from './components/NotificacionsApp.vue'
 import DialegApp from './components/DialegApp.vue'
+import NovetatsApp from './components/NovetatsApp.vue'
 import JustificacioTempsExtra from './components/JustificacioTempsExtra.vue'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
@@ -472,6 +475,8 @@ function rejectPrivacy() {
 /* ============================================
    MOBILE RESPONSIVE — Global overrides
    ============================================ */
+.avis-ubicacio { bottom: 0; }
+
 @media (max-width: 1024px) {
   /* Hide desktop sidebars on mobile */
   .sidebar,
@@ -479,6 +484,11 @@ function rejectPrivacy() {
   .worker-sidebar,
   aside.worker-sidebar {
     display: none !important;
+  }
+
+  /* L'avís d'ubicació va per sobre de la barra inferior, no al damunt: s'hi ha de poder navegar. */
+  .avis-ubicacio {
+    bottom: calc(57px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   /* Full width main on mobile (no sidebar) */

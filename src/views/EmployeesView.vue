@@ -41,8 +41,8 @@
     </div>
 
     <div class="card" style="margin-bottom:12px;padding:12px;">
-      <div style="display:flex;gap:12px;align-items:center;">
-        <div style="flex:1;position:relative;">
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <div style="flex:1 1 220px;position:relative;">
           <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:0.5;">🔍</span>
           <input class="form-input" v-model="searchQuery" :placeholder="'Cerca per nom, email o DNI...'" style="padding-left:36px;" />
         </div>
