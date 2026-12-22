@@ -2358,6 +2358,16 @@ watch(() => activeTab.value, async (tab) => {
 
 /* Fitxar ha de ser el més fàcil de tocar de la pantalla. */
 .tracker-horari { font-size: 1rem; opacity: .9; margin-bottom: 4px; }
-.time-tracker .tracker-buttons { display: block; width: 100%; max-width: 460px; margin: 8px auto 0; }
-.time-tracker .tracker-buttons .btn { width: 100%; min-height: 84px; justify-content: center; font-size: 1.5rem; font-weight: 700; border-radius: 16px; }
+.time-tracker { padding: 22px 20px; }
+.time-tracker::before { display: none; }
+.time-tracker .tracker-time { margin: 4px 0 10px; font-size: clamp(2.6rem, 10vw, 3.6rem); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.time-tracker .tracker-label { margin-bottom: 4px; font-size: .95rem; }
+.time-tracker .tracker-buttons { display: block; width: 100%; max-width: 460px; margin: 14px auto 6px; }
+.time-tracker .tracker-buttons .btn { width: 100%; min-height: 68px; justify-content: center; font-size: 1.25rem; font-weight: 700; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
+/* Colors plans: començar en verd; acabar en blanc amb text vermell, que es distingeix sense cridar. */
+.time-tracker .btn-start { background: #2E9E57; color: #fff; }
+.time-tracker .btn-stop { background: #fff; color: #B42318; }
+.time-tracker .btn-stop:hover:not(:disabled) { background: #FDECEA; }
+.time-tracker .location-status { background: transparent; color: rgba(255, 255, 255, .85); margin-bottom: 0; }
+.time-tracker .location-status.invalid { color: #FFB4AB; }
 </style>
